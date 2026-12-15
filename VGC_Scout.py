@@ -54,6 +54,26 @@ if dbutils.widgets.get("save_delta") == "yes":
         GROUP BY e.event_id, e.start_utc, e.event_name, e.api_format,
                  e.regulation_basis, e.match_format, m.species, e.valid_sheets
     """)
+    # Keep zeros on sampled dates and leave unsampled dates out of the series.
+    spark.sql("""
+        CREATE OR REPLACE VIEW vgc_scout.daily_usage AS
+        WITH field_totals AS (
+            SELECT substr(start_utc, 1, 10) AS event_day, count(*) AS events,
+                   sum(valid_sheets) AS teams
+            FROM vgc_scout.events_v1 GROUP BY substr(start_utc, 1, 10)
+        ), forms AS (
+            SELECT DISTINCT species FROM vgc_scout.team_usage
+        ), picks AS (
+            SELECT substr(start_utc, 1, 10) AS event_day, species,
+                   sum(sheets) AS appearances, sum(top8_sheets) AS top8_sheets
+            FROM vgc_scout.team_usage GROUP BY substr(start_utc, 1, 10), species
+        )
+        SELECT f.event_day, s.species, f.events, f.teams,
+               coalesce(p.appearances, 0) AS appearances, coalesce(p.top8_sheets, 0) AS top8_sheets,
+               round(100.0 * coalesce(p.appearances, 0) / f.teams, 2) AS usage_pct
+        FROM field_totals f CROSS JOIN forms s
+        LEFT JOIN picks p ON p.event_day = f.event_day AND p.species = s.species
+    """)
 
 # COMMAND ----------
 
@@ -126,5 +146,13 @@ if dbutils.widgets.get("save_delta") == "yes":
     """).first()["slots"]
     if picks != 6 * expected["teams"]:
         raise ValueError("Missing or repeated Pokémon slots in the usage view")
-    result.update(slots=picks, checked_at=snapshot.get("checkedAt", snapshot["capturedAt"]))
+    history = spark.sql("""
+        SELECT count(DISTINCT event_day) AS days, count(DISTINCT species) AS forms,
+               sum(appearances) AS slots, count(*) AS daily_rows
+        FROM vgc_scout.daily_usage
+    """).first().asDict()
+    stored = spark.sql("SELECT sum(valid_sheets) AS n FROM vgc_scout.events_v1").first()["n"]
+    if history["slots"] != 6 * stored or history["daily_rows"] != history["days"] * history["forms"]:
+        raise ValueError("Incomplete daily usage history")
+    result.update(slots=picks, history=history, checked_at=snapshot.get("checkedAt", snapshot["capturedAt"]))
     dbutils.notebook.exit(json.dumps(result))

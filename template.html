@@ -96,11 +96,13 @@ textarea{width:100%;resize:vertical;height:230px;padding:10px;font:14px/1.6 var(
 #promptBox button.primary,#importBox button.primary{background:var(--blue);color:white}
 @media(max-width:890px){#slots{grid-template-columns:repeat(3,1fr)}#layout{grid-template-columns:1fr}#insight{grid-row:1}#court{padding:22px}#scope{flex-wrap:wrap}header{flex-wrap:wrap}.slot{min-height:54px}.partner{grid-template-columns:minmax(0,1.1fr) minmax(45px,1fr) 35px 52px 32px}}
 @media(max-width:550px){body{font-size:14px}header{padding:14px 0}#court{padding:17px}#slots{grid-template-columns:repeat(2,1fr);gap:7px;margin:16px 0}.slot{font-size:14px;min-height:44px}.row{gap:9px;flex-wrap:wrap}section.panel{padding:18px 15px}#scope{padding:12px 0}#search{width:135px}.partner{gap:7px;grid-template-columns:minmax(0,1.5fr) minmax(24px,1fr) 27px 48px 32px}.group{gap:6px}th,td{font-size:13px;padding:9px 3px}td .rank{width:21px}td.meter{width:22%}#court .mint{padding:8px 10px}#status{width:100%}#layout{gap:13px}h2{font-size:21px}button{padding:8px 10px}select{font-size:13px}#filters{width:100%;justify-content:space-between}#filter{width:calc(100% - 104px)}}
+__SCOUT_DESIGN__
 </style>
 </head>
 <body>
 <header>
 <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#1946ca"/><path d="M6 11h7l8 13-4 6zm12 0h6l4 6-4 6z" fill="#fff"/><path d="M27 11h7L22 30h-7z" fill="#a2f5da"/></svg>VGC Scout</div>
+<nav><a href="#builder" id="teamLink">Team builder</a><a href="#trends" id="trendsLink"><svg width="19" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 14 7 7l4 4 7-9m-6 0h6v6" stroke="currentColor" fill="none" stroke-width="2"/></svg>Meta trends</a></nav>
 <div class="group" id="filters"><select id="filter" aria-label="Tournament sample"><option value="all">All events</option><option value="bo3">Best-of-three only</option></select><button id="sources">Sources ↗</button></div>
 </header>
 <main>
@@ -109,9 +111,21 @@ textarea{width:100%;resize:vertical;height:230px;padding:10px;font:14px/1.6 var(
 <div class="row"><div><h1>Build your six</h1><p>Choose a core to find partners from tournament teams.</p></div>
 <div class="group"><button class="link" id="import">Paste team</button><button class="mint" id="coach"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="11" height="12" rx="2"/><path d="M3 14H2V2h11v2"/></svg>ChatGPT brief</button></div></div>
 <div id="slots"></div>
+<div class="row" id="aiBar"><div class="group"><select id="strategy" aria-label="Team strategy"><option>Balanced</option><option>Defensive</option><option>Tailwind</option><option>Trick Room</option></select><select id="replaceSlot" aria-label="Pick to replace" hidden></select><button class="mint" id="generate">Build with AI</button><button class="link" id="undo" hidden>Undo</button></div><button class="link" id="export" hidden>View sets &amp; export</button></div>
 <div class="row"><span id="status" role="status"></span><div class="group"><button class="link" id="demo">Example core</button><button class="link" id="clear">Clear team</button></div></div>
 </section>
+<div class="row" id="historyHead" hidden><div><h1>Meta trends</h1><p>Compare tournament usage over time.</p></div><select id="period" aria-label="History range"><option value="0">Full history</option><option value="7">Latest 7 days</option><option value="14">Latest 14 days</option><option value="30">Latest 30 days</option></select></div>
 <div class="row" id="scope"><div><span id="tally"></span><br><small id="fresh"></small></div><button class="simple" id="how">How the sample was selected</button></div>
+<div id="history" hidden>
+<section class="panel"><div class="row"><h2>Daily usage</h2><div id="compare" class="group"></div></div>
+<p class="sub" id="chartNote"></p><div id="plot"></div>
+<div class="row" id="readout"></div>
+<details><summary>Daily counts and percentages</summary><div class="tableWrap"><table id="daily"></table></div></details>
+</section>
+<section class="panel"><h2>Who’s gaining ground?</h2><p id="changeNote" class="sub"></p><div id="shifts"></div></section>
+</div>
+<div id="teamView">
+<section class="panel" id="analysis"></section>
 <div id="layout">
 <section class="panel" id="field"><div class="row"><h2>Field usage</h2><input id="search" type="search" placeholder="Find Pokémon" aria-label="Find Pokémon"></div>
 <p class="sub">Share of six-Pokémon teams in the selected events.</p>
@@ -122,13 +136,23 @@ textarea{width:100%;resize:vertical;height:230px;padding:10px;font:14px/1.6 var(
 <div id="perf" class="perf"></div><div id="sample"></div>
 </section>
 </div>
+</div>
 <footer>Independent VGC research tool. Data from <a href="https://play.limitlesstcg.com/" target="_blank" rel="noopener">Limitless Play</a>. Usage counts registrations, including repeat entrants. Partner frequencies describe submitted rosters. They do not measure battle performance or validate team legality.</footer>
 </main>
 <dialog id="sourceBox"><div class="row"><h2>Sample &amp; sources</h2><button class="close" aria-label="Close">×</button></div>
-<p id="stamp"></p><p>Up to eight recent public online events with at least 30 entrants and published teams, selected from the latest 100 VGC listings. Each event either has the M-D format tag or mentions M-D in its title. Title matches are provisional. The source labels below are preserved.</p>
+<p id="stamp"></p><p>Public online events with published teams and at least 24 entrants since 2 December 2026. Each event either has the M-D format tag or mentions M-D in its title. Title matches are provisional. The daily collector checks the latest 250 VGC listings and retains earlier qualifying events. Coverage can be incomplete.</p>
+<p>The recommender learns partner frequencies from the selected teams using smoothed naïve Bayes. It compares possible lineups for defensive coverage, support moves and the chosen strategy. It can combine sets from different players. Validate moves, items and Stat Points before use.</p>
+<p>Base types and matchups are derived from <a target="_blank" rel="noopener" href="https://github.com/smogon/pokemon-showdown/tree/master/data">Pokémon Showdown</a>. <a href="https://github.com/merogith/vgc-scout/blob/main/SHOWDOWN-LICENSE.txt" target="_blank" rel="noopener">MIT license</a></p>
 <div id="list"></div><p>Field usage counts distinct team entries with six named Pokémon. Top 8 counts entries with a recorded placing of 1–8. Decisive results require two known sheets and a winner. Matches where both sides have the selected core are excluded from its record. An event with mixed round types is excluded from the best-of-three filter.</p><p>Entries are weighted equally, so large events count more. Sheets do not establish lead pairs, the four brought, or stat spreads. This report works offline and never sends your roster to a server.</p></dialog>
 <dialog id="importBox"><div class="row"><h2>Paste team</h2><button class="close" aria-label="Close">×</button></div><p>Paste a Showdown team with blank lines between sets, or type up to six names separated by commas. Only species in this snapshot can be selected. Moves, spreads and items are ignored.</p><textarea id="paste" aria-label="Team text" placeholder="Heatran, Rillaboom"></textarea><div id="error" role="alert"></div><button class="primary" id="apply">Use these Pokémon</button></dialog>
 <dialog id="promptBox"><div class="row"><h2>ChatGPT brief</h2><button class="close" aria-label="Close">×</button></div><p>Copy this into ChatGPT. Add your own moves and stat points for a more specific review. The report makes no AI calls.</p><textarea id="brief" aria-label="Coaching brief"></textarea><div id="feedback" role="status"></div><button class="primary" id="copy">Copy brief</button></dialog>
+<dialog id="buildBox"><div class="row"><h2>AI team builder</h2><button class="close" aria-label="Close">×</button></div><div id="buildResult"></div></dialog>
+<dialog id="exportBox"><div class="row"><h2>Team sets</h2><button class="close" aria-label="Close">×</button></div><p>Showdown text with recorded moves, items, abilities and natures. Review legality and add your Stat Points.</p><textarea id="setText" aria-label="Team export" readonly></textarea><div class="group"><button class="primary" id="copySet">Copy team</button><span id="setInfo" role="status"></span></div></dialog>
+<!-- __SCOUT_LICENSE__ -->
+<script>
+__SCOUT_ENGINE__
+const E=createEngine(__SCOUT_TYPES__);
+</script>
 <script id="data" type="application/json">__SCOUT_DATA__</script>
 <script>
 'use strict';
@@ -145,12 +169,7 @@ for(const e of events) for(const t of e.sheets){
   t.event=e;t.names=t.mons.map(m=>m[0]);
   for(const name of t.names){
     aliases.set(letters(name),name);
-    for(const [a,b] of [['Alolan','Alola'],['Hisuian','Hisui'],['Galarian','Galar']])
-      if(name.startsWith(a+' '))aliases.set(letters(name.slice(a.length)+b),name);
-    if(name.endsWith(' Rotom'))aliases.set(letters('Rotom'+name.split(' ')[0]),name);
-    if(name==='Eternal Flower Floette')aliases.set('floetteeternal',name);
-    if(name.startsWith('Tatsugiri '))aliases.set(letters(name.replace(' Form','')),name);
-    if(name==='Paldean Tauros Blaze Breed')aliases.set('taurospaldeablaze',name);
+    if(E.species(name))aliases.set(letters(E.species(name)[0]),name);
   }
 }
 events.forEach((e,i)=>$('filter').add(new Option(shortDate(e.date)+' · '+e.name,String(i))));
@@ -193,12 +212,13 @@ function showSample(){
   best=matching[sampleId];
   const content=best.mons.map(([n,item,ability,nature,moves])=>'<div class="set"><b>'+esc(n)+'</b> · '+esc(item||'Item unknown')+'<small>'+esc([ability,nature].filter(Boolean).join(' · '))+'</small>'+esc(Array.isArray(moves)?moves.join(' / '):'Moves unknown')+'</div>').join('');
   $('sample').innerHTML='<div class="row"><h3>Example team</h3><small>'+(sampleId+1)+' of '+matching.length+'</small></div><p>'+esc(best.names.join(' · '))+'</p><a target="_blank" rel="noopener" href="'+url(best.event)+'">'+(best.place?'Place '+best.place:'Unranked')+' · '+esc(best.event.name)+' ↗</a><div class="group" style="margin-top:12px"><button class="load" id="load">Use this six</button><button id="another" '+(matching.length<=1?'disabled':'')+'>Next sheet</button></div><details><summary>Moves, items and abilities</summary>'+content+'</details>';
-  $('load').onclick=()=>{core=best.names.slice();redraw();};
+  $('load').onclick=()=>{applyRoster(best.names,best.mons,'Tournament sheet');};
   $('another').onclick=()=>{sampleId++;showSample();};
 }
 function redraw(){
   const f=$('filter').value;
   selected=f==='all'?events:f==='bo3'?events.filter(e=>e.mode==='BO3'):[events[Number(f)]];
+  if(currentFilter!==f){model=null;currentFilter=f;activeDay=-1;}
   sheets=selected.flatMap(e=>e.sheets);
   ranking=count(sheets);
   const has=t=>core.every(n=>t.names.includes(n));
@@ -226,20 +246,20 @@ function redraw(){
   }).join('');
   $('perf').hidden=!core.length||!matching.length;
   $('perf').innerHTML='<b>Recorded sets &nbsp; '+wins+' W / '+losses+' L</b> &nbsp; '+pct(wins,wins+losses)+'<small>Only decisive results where one side had the full selection. '+(wins+losses<30?'Small sample. ':'')+'This record cannot predict your win rate.</small>';
-  sampleId=0;showSample();showTable();
+  sampleId=0;showSample();showTable();updateStudio();
 }
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;
   if(b.classList.contains('close'))b.closest('dialog').close();
   if(b.dataset.empty){$('search').focus();$('search').select();return;}
   const n=b.dataset.pick;if(!n)return;
-  if(core.includes(n))core=core.filter(x=>x!==n);
+  if(core.includes(n)){core=core.filter(x=>x!==n);chosenSets.delete(n);}
   else if(core.length<6)core.push(n);
   redraw();
 });
 $('filter').onchange=()=>{page=0;redraw();};
-$('clear').onclick=()=>{core=[];$('search').value='';page=0;redraw();};
-$('demo').onclick=()=>{core=example.slice();$('search').value='';page=0;redraw();};
+$('clear').onclick=()=>{applyRoster([],[],'');};
+$('demo').onclick=()=>{applyRoster(example,[],'');};
 $('search').oninput=()=>{page=0;showTable();};
 $('prev').onclick=()=>{page--;showTable();};$('next').onclick=()=>{page++;showTable();};
 $('how').onclick=$('sources').onclick=()=>$('sourceBox').showModal();
@@ -253,7 +273,7 @@ $('apply').onclick=()=>{
   if(!names.length||names.length>6||unknown.length||new Set(found).size!==names.length){
     $('error').textContent=unknown.length?'This snapshot does not include '+unknown.join(', ')+'.':'Enter one to six distinct Pokémon.';return;
   }
-  core=found;$('importBox').close();$('search').value='';page=0;redraw();
+  $('importBox').close();applyRoster(found,[],'');
 };
 $('coach').onclick=()=>{
   const lines=[
@@ -264,7 +284,9 @@ $('coach').onclick=()=>{
     partners.length?'Common additional picks include '+partners.slice(0,5).map(x=>x.n+' '+x.total+'/'+matching.length).join(', ')+'.':'No additional picks to report.',
     'The most common field picks were '+ranking.slice(0,8).map(x=>x.n+' '+x.total+'/'+sheets.length).join(', ')+'.'
   ];
-  if(matching.length){
+  if(chosenSets.size){
+    lines.push('Here are my selected sets. Stat Points are unspecified.',E.exportText([...chosenSets.values()]));
+  }else if(matching.length){
     lines.push('These example sets come from a tournament. My own sets may differ. '+url(best.event));
     for(const [n,item,ability,nature,moves] of best.mons)lines.push([n,item,ability,nature,Array.isArray(moves)?moves.join(', '):''].filter(Boolean).join(' / '));
   }
@@ -277,6 +299,8 @@ $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(box.value);$('feedback').textContent='Copied. Paste into ChatGPT.';}
   catch{let ok=false;try{ok=document.execCommand('copy');}catch{}$('feedback').textContent=ok?'Copied. Paste into ChatGPT.':'The brief is selected. Use Ctrl+C or your device’s Copy command.';}
 };
+__SCOUT_STUDIO__
+__SCOUT_CHART__
 redraw();
 </script>
 </body></html>

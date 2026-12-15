@@ -1,0 +1,121 @@
+let chosenSets=new Map(),historyState=null,currentFilter=null,model=null,setOrigin='',alternative=0;
+let lineNames=[],activeDay=-1,chartDays=[];
+const colours=['#1946ca','#007f6d','#ba481b'];
+const historyMode=()=>location.hash==='#trends';
+const displayName=n=>esc(E.species(n)?.[1].join(' / ')||'Unknown type');
+const fit=()=>model||(model=E.train(sheets));
+function applyRoster(names,sets,origin){
+  historyState={names:core.slice(),sets:new Map(chosenSets),origin:setOrigin};
+  core=names.slice();chosenSets=new Map(sets.map(m=>[m[0],m]));setOrigin=origin;
+  $('search').value='';page=0;redraw();
+}
+$('undo').onclick=()=>{
+  if(!historyState)return;
+  core=historyState.names;chosenSets=historyState.sets;setOrigin=historyState.origin;
+  historyState=null;redraw();
+};
+$('export').onclick=()=>{
+  $('setText').value=E.exportText(core.map(n=>chosenSets.get(n)).filter(Boolean));
+  $('setInfo').textContent='';$('exportBox').showModal();
+};
+$('copySet').onclick=async()=>{
+  $('setText').select();
+  try{await navigator.clipboard.writeText($('setText').value);$('setInfo').textContent='Copied';}
+  catch{$('setInfo').textContent='Use your device’s Copy command.';}
+};
+function analyze(){
+  const view=$('analysis');
+  if(!core.length){
+    view.innerHTML='<h2>Start your team</h2><p class="sub">Pick a favorite below or choose a strategy and build a full six with AI. The builder learns from the selected tournament sheets.</p>';
+    return;
+  }
+  const stat=fit();
+  const problems=E.defense(core),rows=problems.filter(x=>x.weak.length);
+  const numberOfWeak=rows.filter(x=>x.weak.length>=2).length;
+  const weakLabel=(row,n)=>esc(n)+(E.mult(row.type,n)===4?' ×4':'');
+  const top=rows.filter(r=>!r.safe.length||r.weak.length>1).slice(0,3);
+  const risks=top.map(r=>'<div class="risk"><b>'+r.type+'</b><div><span>'+r.weak.map(n=>weakLabel(r,n)).join(', ')+'</span><small>'+(r.safe.length?'Covered by '+r.safe.map(esc).join(', '):'No resistance or immunity')+'</small></div></div>').join('');
+  const combos=[];
+  for(const [i,n] of core.entries())for(const other of core.slice(i+1)){
+    const count=stat.pair(n,other),base=stat.counts.get(n)*stat.counts.get(other)/sheets.length;
+    combos.push({n,other,count,lift:base?count/base:null});
+  }
+  combos.sort((a,b)=>b.count-a.count);
+  const combo=combos[0];
+  const covering=rows.filter(r=>r.safe.length);
+  const aids=core.map(n=>[n,covering.filter(r=>r.safe.includes(n)).map(r=>r.type)]).sort((a,b)=>b[1].length-a[1].length)[0];
+  const tools=[...new Set([...chosenSets.values()].flatMap(E.roles))];
+  const source=chosenSets.size===core.length;
+  const conflict=new Set(core.map(n=>E.species(n)?.[2]||n)).size<core.length;
+  const unknown=core.filter(n=>!E.species(n));
+  const duo=combo&&combo.count?'<strong>'+esc(combo.n)+' + '+esc(combo.other)+'</strong> appeared together on '+combo.count+' of '+sheets.length+' sheets. '+(combo.lift&&combo.count>=5?'That’s '+combo.lift.toFixed(2)+'× the frequency expected from their individual usage.':'The sample is small.'):(combo?'No selected pair appears together in this sample.':'Add another pick to see which partners cover each other.');
+  const cells=problems.map(r=>'<tr><td>'+r.type+'</td>'+core.map(n=>{
+    const x=E.mult(r.type,n),c=x===null?'':x===0?'immune':x<1?'resist':x===4?'double':x>1?'weak':'';
+    return '<td class="'+c+'">'+(x===null?'?':x+'×')+'</td>';
+  }).join('')+'</tr>').join('');
+  const full='<details id="matrix"><summary>All 18 defensive matchups</summary><div class="tableWrap"><table class="matrix"><thead><tr><th>Incoming</th>'+core.map(n=>'<th>'+esc(n)+'<small>'+displayName(n)+'</small></th>').join('')+'</tr></thead><tbody>'+cells+'</tbody></table></div></details>';
+  const notes=source?'<p class="skills">'+esc(setOrigin)+' · '+(tools.length?tools.map(esc).join(' · '):'No tracked support moves')+'</p>'+
+    (tools.some(r=>['Tailwind','Trick Room','Speed control'].includes(r))?'':'<p class="warn">Check your speed plan. No tracked speed-control move appears in these sets.</p>'):'';
+  const keep=$('matrix')?.open;
+  view.innerHTML='<div class="analysisGrid"><div><div class="row"><h2>Weaknesses</h2><small>'+numberOfWeak+' shared</small></div>'+
+    (risks||'<p class="sub">No uncovered or shared weaknesses found among known types.</p>')+
+    '</div><div><h2>Team synergy</h2><p class="duo">'+duo+'</p>'+
+    (aids[1].length?'<p class="duo"><strong>'+esc(aids[0])+'</strong> resists or is immune to '+aids[1].join(', ')+', covering teammates weak to those types.</p>':'')+notes+'</div></div>'+
+    (unknown.length?'<p class="warn">Missing type data for '+unknown.map(esc).join(', ')+'. Remove these picks to generate a team.</p>':'')+
+    (conflict?'<p class="warn">Two picks are forms of the same species. Remove one before building.</p>':'')+
+    full+'<small class="fine">Base types only, before Mega Evolution. Abilities, held items, weather and field effects can change damage.</small>';
+  if(keep)$('matrix').open=true;
+}
+function showVariants(builds,keep,excluded){
+  const area=$('buildResult');
+  if(!builds.length){
+    area.innerHTML='<p>No matching combination of distinct species, held items and complete sets was found. Try a wider event filter, another strategy or fewer locked picks.</p>';
+    return;
+  }
+  const b=builds[alternative];
+  const active=E.defense(b.names).filter(r=>r.weak.length>=2);
+  const matches=sheets.filter(t=>b.names.every(n=>t.names.includes(n))).length;
+  const facts=active.length?'Shared weaknesses include '+active.slice(0,3).map(r=>r.type+' ('+r.weak.length+')').join(', ')+'.':'No type hits multiple members super effectively.';
+  const notes=matches?'This six appears on '+matches+(matches===1?' sheet.':' sheets.'):'This is a new combination in this sample.';
+  const uncovered=names=>E.defense(names).filter(r=>r.weak.length&&!r.safe.length).length;
+  const compare=excluded?'<p><strong>'+esc(excluded)+' → '+esc(b.names[core.indexOf(excluded)])+'</strong> · Shared weaknesses '+E.defense(core).filter(r=>r.weak.length>=2).length+' → '+active.length+' · Uncovered weaknesses '+uncovered(core)+' → '+uncovered(b.names)+'</p>':'';
+  area.innerHTML='<p>'+esc($('strategy').value)+' · '+keep.length+' kept · '+sheets.length+' training teams'+(excluded?' · replacing '+esc(excluded):'')+'</p>'+
+   '<div class="group">'+builds.map((_,i)=>'<button data-variant="'+i+'" aria-pressed="'+(i===alternative)+'">Option '+(i+1)+'</button>').join('')+'</div>'+
+   compare+'<div class="suggestions">'+b.sets.map(([n,item,ability,nature,moves],i)=>{
+     const event=events.find(e=>e.id===b.sources[i]);
+     return '<div class="proposal"><div class="row"><b>'+esc(n)+'</b><small>'+esc(item||'No item')+'</small></div><div class="reason">'+esc(b.notes[i])+'</div><details><summary>View set</summary><small>'+esc([ability,nature].filter(Boolean).join(' · '))+'</small><p>'+esc(moves.join(' / '))+'</p>'+(event?'<a target="_blank" rel="noopener" href="'+url(event)+'">Source team sheet ↗</a>':'')+'</details></div>';
+   }).join('')+'</div><p>'+facts+' '+notes+'</p><div class="row"><button id="acceptBuild" class="primary">Use this team</button><small>Check legality and assign Stat Points.</small></div>'+
+   '<details><summary>How the AI chooses</summary><p>A naïve Bayes model learns which Pokémon occur together in the selected sheets. It ranks candidates for your core, then searches combinations for type coverage and support moves. Defensive mode increases the weight of coverage. Tailwind and Trick Room require the chosen move. Sets are drawn from individual tournament entries and may come from different teams. The ranking does not predict wins.</p></details>';
+  for(const el of area.querySelectorAll('[data-variant]'))el.onclick=()=>{
+    alternative=Number(el.dataset.variant);showVariants(builds,keep,excluded);
+  };
+  $('acceptBuild').onclick=()=>{$('buildBox').close();applyRoster(b.names,b.sets,'AI suggestion');};
+}
+$('generate').onclick=()=>{
+  const replace=core.length===6?$('replaceSlot').value:'';
+  const kept=core.filter(n=>n!==replace);
+  $('buildResult').innerHTML='<p role="status">Comparing partners and checking type coverage…</p>';
+  $('buildBox').showModal();alternative=0;
+  setTimeout(()=>{
+    if(!$('buildBox').open)return;
+    const builds=E.suggest(fit(),core,$('strategy').value,replace,chosenSets);
+    showVariants(builds,kept,replace);
+  },35);
+};
+function updateStudio(){
+  const trends=historyMode();
+  for(const id of ['court','teamView'])$(id).hidden=trends;
+  for(const id of ['history','historyHead'])$(id).hidden=!trends;
+  $('teamLink').setAttribute('aria-current',trends?'false':'page');
+  $('trendsLink').setAttribute('aria-current',trends?'page':'false');
+  $('undo').hidden=!historyState;$('export').hidden=!chosenSets.size||chosenSets.size!==core.length;
+  $('replaceSlot').hidden=core.length!==6;
+  $('generate').textContent=core.length===6?'Get AI suggestions':'Build with AI';
+  if(core.length===6){
+    $('replaceSlot').innerHTML='<option value="">Suggest sets for six</option>'+core.map(n=>'<option value="'+esc(n)+'">Replace '+esc(n)+'</option>').join('');
+  }
+  if(trends)drawHistory();
+  else analyze();
+}
+window.addEventListener('hashchange',()=>{activeDay=-1;redraw();window.scrollTo(0,0);});
+$('period').onchange=()=>{activeDay=-1;redraw();};

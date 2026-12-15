@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
 API = "https://play.limitlesstcg.com/api/"
-TITLE = re.compile(r"\bM[- /]D\b", re.I)
+TITLE = re.compile(r"\bM[- /]?D\b", re.I)
 SNAPSHOT = ROOT / "snapshot" / "events.json"
 
 
@@ -38,7 +38,9 @@ def request_json(endpoint):
 
 
 def candidate(e):
-    return (e.get("game") == "VGC" and e.get("players", 0) >= 30
+    return (e.get("game") == "VGC" and e.get("players", 0) >= 24
+            and e.get("date","") >= "2026-12-02"
+            and "no restrictions" not in e["name"].casefold()
             and (e.get("format") == "M-D" or TITLE.search(e["name"]) is not None)
             and re.fullmatch("[0-9a-f]{24}", e["id"]) is not None)
 
@@ -76,15 +78,17 @@ def entry(d, standings, pairings):
             "sheets": sheets, "matches": matches, "pairingRows": len(pairings)}
 
 
-def collect(fetch=request_json):
-    events, seen = [], set()
-    catalog = fetch("tournaments?game=VGC&limit=100")
-    for e in sorted(catalog, key=lambda x: x["date"], reverse=True):
-        if not candidate(e) or e["id"] in seen:
-            continue
-        if len(events) >= 8 or len(seen) >= 12:
-            break
-        seen.add(e["id"])
+def collect(fetch=request_json, previous=(), limit=12, recheck=0):
+    """Keep earlier snapshots, filling missing events first within our request budget."""
+    events = {e["id"]: e for e in previous}
+    catalog = fetch("tournaments?game=VGC&limit=250")
+    if not isinstance(catalog, list) or not catalog:
+        raise RuntimeError("Empty tournament catalog. Keep the last snapshot.")
+    eligible = {e["id"]: e for e in catalog if candidate(e)}
+    by_date = sorted(eligible.values(), key=lambda e: e["date"], reverse=True)
+    missing = [e for e in by_date if e["id"] not in events]
+    latest = [e for e in by_date if e["id"] in events][:recheck]
+    for e in (missing + latest)[:limit]:
         base = "tournaments/" + e["id"] + "/"
         d = fetch(base + "details")
         if (d["id"] != e["id"] or not candidate(d) or not d.get("decklists")
@@ -92,10 +96,10 @@ def collect(fetch=request_json):
             continue
         event = entry(d, fetch(base + "standings"), fetch(base + "pairings"))
         if event["sheets"]:
-            events.append(event)
+            events[event["id"]] = event
     if not events:
         raise RuntimeError("No matching events. Review format filters before replacing the snapshot.")
-    return {"version": 1, "events": events}
+    return {"version": 1, "events": sorted(events.values(),key=lambda e:(e["date"],e["id"]),reverse=True)}
 
 
 def encode(data):
@@ -104,6 +108,10 @@ def encode(data):
 
 def report(data, dest):
     template = (ROOT / "template.html").read_text(encoding="utf-8")
+    for token, name in (("ENGINE", "engine.js"), ("TYPES", "types.json"),
+                        ("STUDIO", "studio.js"), ("CHART", "charts.js"), ("DESIGN", "studio.css"),
+                        ("LICENSE", "SHOWDOWN-LICENSE.txt")):
+        template = template.replace("__SCOUT_" + token + "__", (ROOT / name).read_text(encoding="utf-8"))
     if template.count("__SCOUT_DATA__") != 1:
         raise ValueError("Expected one data insertion point")
     inline = encode(data).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -117,7 +125,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "site" / "index.html")
     args = parser.parse_args()
     saved = json.loads(SNAPSHOT.read_bytes()) if SNAPSHOT.exists() else None
-    data = collect() if args.refresh else saved
+    data = collect(previous=(saved or {}).get("events", []), recheck=2) if args.refresh else saved
     if not data:
         sys.exit("Run python scout.py --refresh to create a snapshot.")
     if args.refresh:

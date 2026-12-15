@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VGC Scout · Team builder</title>
+<style>
+:root{--ink:#102447;--blue:#1946ca;--muted:#516583;--ice:#f2f6fd;--mint:#b2f6dd;--line:#dce4f2;--orange:#f97043;--body:"Segoe UI",Arial,sans-serif;--display:"Trebuchet MS",Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ice);color:var(--ink);font:15px/1.5 var(--body);font-variant-numeric:tabular-nums}
+main,header,footer{width:min(1160px,93%);margin:auto}
+header,.row,.group,.brand,button{display:flex;align-items:center}
+header,.row{justify-content:space-between;gap:14px}
+header{padding:24px 0}
+.brand{font:900 24px var(--display);letter-spacing:-1.1px;gap:10px}
+.group{gap:10px;flex-wrap:wrap}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid #bdcce3;background:white;border-radius:8px;max-width:100%}
+button,select{cursor:pointer}
+button{font-size:14px;font-weight:650;padding:9px 14px;gap:7px;justify-content:center;line-height:1.4}
+button:hover:not(:disabled),select:hover{border-color:var(--blue);color:var(--blue);background:#ecf2ff}
+button:disabled{opacity:.55;cursor:default}
+input,select{padding:8px 11px;font-size:14px}
+:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--display);font-weight:bold;line-height:1.1}
+h1{font-size:clamp(29px,3vw,39px);letter-spacing:-1.3px}
+h2{font-size:23px;letter-spacing:-.7px}
+h3{font-size:17px}
+p,small,footer,summary{color:var(--muted)}
+small,footer{font-size:13px}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
+button.simple{background:transparent;border-color:transparent;padding:6px;color:var(--blue)}
+#court{position:relative;overflow:hidden;padding:28px 32px 24px;background:var(--blue);color:white;border-radius:17px}
+#court>svg{position:absolute;width:570px;right:-16px;top:-123px;transform:rotate(-17deg);opacity:.16;pointer-events:none}
+#court>div{position:relative}
+#court p{color:#e1ebff;margin-top:6px}
+#court .mint{background:var(--mint);color:var(--ink);border-color:var(--mint)}
+#court .mint:hover{background:#e7fff9;color:#142c59}
+#slots{margin:23px 0 16px;display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.slot{min-height:67px;padding:8px 10px;font-weight:bold;font-family:var(--display);word-break:break-word;line-height:1.2;font-size:16px;min-width:0}
+.filled{background:white;color:var(--ink);border:none;justify-content:space-between}
+.filled span{color:#526a93;font:22px var(--body)}
+.empty{border:1px dashed #92aff8;background:#153db1;color:#dae6ff;font:600 14px var(--body)}
+#court .link{color:white;border:1px solid #81a0fe;background:#1a42b7}
+#court .link:hover{background:#1035a5;border-color:white}
+#status{color:#eff5ff;font-size:14px}
+#scope{padding:16px 3px 18px;font-size:14px}
+#tally{font-weight:600}
+#layout{display:grid;grid-template-columns:1.07fr 1fr;gap:20px;align-items:start}
+section.panel{background:white;border-radius:14px;padding:23px 25px;border:1px solid var(--line);min-width:0}
+.sub{font-size:14px;margin:9px 0 15px}
+#search{width:160px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;padding:10px 6px;border-bottom:1px solid #e6ecf5}
+th{font-size:13px;font-weight:600;color:var(--muted)}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+td:first-child{font-weight:650}
+td .rank{display:inline-block;width:28px;color:#617594;font-weight:400;font-size:12px}
+td.meter{width:29%;font-weight:600}
+.meter div,.pbar{height:5px;border-radius:3px;background:#e8eef8;margin-top:4px;overflow:hidden}
+i{display:block;height:100%;background:#5984ed;border-radius:3px}
+.add{color:var(--blue);margin-left:auto;background:#f2f6ff;border:1px solid #d5e0fe;min-width:32px;height:32px;font-size:21px;padding:0 6px}
+.add.in{background:#d6fbf0;color:#095647;border-color:#a6e6d3;font-size:17px}
+#pages{margin-top:16px}
+#pages button{padding:6px 12px}
+#scope button{font-size:13px}
+#matchN{font-size:14px;color:var(--blue);font-weight:700}
+.partner{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(40px,1fr) 38px 56px 33px;gap:10px;align-items:center;padding:8px 0;font-size:14px}
+.partner strong{overflow-wrap:anywhere;font-weight:650}
+.partner span{text-align:right}
+.pbar{height:9px;margin:0}
+.pbar i{background:#147e73}
+.perf{margin:15px 0 20px;background:#ecf8f6;padding:14px 16px;border-radius:9px;color:#16473f;font-size:14px}
+.perf small{display:block;margin-top:4px;color:#436862}
+#sample{border-top:1px solid var(--line);padding-top:18px}
+#sample p{font-size:14px;margin:9px 0 12px}
+#sample a{font-size:13px}
+details{margin-top:15px}
+summary{cursor:pointer;font-size:14px;font-weight:600}
+.set{margin-top:10px;font-size:14px;border-top:1px solid var(--line);padding-top:9px}
+.set small{display:block}
+#sample .load{color:white;background:var(--blue);border:none}
+#sample .load:hover{background:#1137a8}
+footer{padding:22px 4px 38px}
+dialog{border:none;border-radius:14px;padding:24px;width:min(590px,94%);max-height:88vh;color:var(--ink)}
+dialog::backdrop{background:#0b1c4580}
+dialog p{margin:14px 0;font-size:14px}
+dialog .close{font-size:21px;padding:0 9px}
+textarea{width:100%;resize:vertical;height:230px;padding:10px;font:14px/1.6 var(--body)}
+#list{margin:12px 0}
+#list>div{padding:9px 0;border-top:1px solid var(--line)}
+#list small{display:block}
+#feedback,#error{font-size:14px;color:#9e3715;margin:6px 0}
+#feedback{color:#146357}
+#promptBox button.primary,#importBox button.primary{background:var(--blue);color:white}
+@media(max-width:890px){#slots{grid-template-columns:repeat(3,1fr)}#layout{grid-template-columns:1fr}#insight{grid-row:1}#court{padding:22px}#scope{flex-wrap:wrap}header{flex-wrap:wrap}.slot{min-height:54px}.partner{grid-template-columns:minmax(0,1.1fr) minmax(45px,1fr) 35px 52px 32px}}
+@media(max-width:550px){body{font-size:14px}header{padding:14px 0}#court{padding:17px}#slots{grid-template-columns:repeat(2,1fr);gap:7px;margin:16px 0}.slot{font-size:14px;min-height:44px}.row{gap:9px;flex-wrap:wrap}section.panel{padding:18px 15px}#scope{padding:12px 0}#search{width:135px}.partner{gap:7px;grid-template-columns:minmax(0,1.5fr) minmax(24px,1fr) 27px 48px 32px}.group{gap:6px}th,td{font-size:13px;padding:9px 3px}td .rank{width:21px}td.meter{width:22%}#court .mint{padding:8px 10px}#status{width:100%}#layout{gap:13px}h2{font-size:21px}button{padding:8px 10px}select{font-size:13px}#filters{width:100%;justify-content:space-between}#filter{width:calc(100% - 104px)}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#1946ca"/><path d="M6 11h7l8 13-4 6zm12 0h6l4 6-4 6z" fill="#fff"/><path d="M27 11h7L22 30h-7z" fill="#a2f5da"/></svg>VGC Scout</div>
+<div class="group" id="filters"><select id="filter" aria-label="Tournament sample"><option value="all">All events</option><option value="bo3">Best-of-three only</option></select><button id="sources">Sources ↗</button></div>
+</header>
+<main>
+<section id="court">
+<svg viewBox="0 0 600 460" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="28" y="46" width="550" height="362" rx="72"/><circle cx="303" cy="227" r="115"/><circle cx="303" cy="227" r="85"/><path d="M303 46v362M28 227h550M137 46v362M469 46v362"/><circle cx="303" cy="227" r="26" stroke-width="6"/></svg>
+<div class="row"><div><h1>Build your six</h1><p>Choose a core to find partners from tournament teams.</p></div>
+<div class="group"><button class="link" id="import">Paste team</button><button class="mint" id="coach"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="11" height="12" rx="2"/><path d="M3 14H2V2h11v2"/></svg>ChatGPT brief</button></div></div>
+<div id="slots"></div>
+<div class="row"><span id="status" role="status"></span><div class="group"><button class="link" id="demo">Example core</button><button class="link" id="clear">Clear team</button></div></div>
+</section>
+<div class="row" id="scope"><div><span id="tally"></span><br><small id="fresh"></small></div><button class="simple" id="how">How the sample was selected</button></div>
+<div id="layout">
+<section class="panel" id="field"><div class="row"><h2>Field usage</h2><input id="search" type="search" placeholder="Find Pokémon" aria-label="Find Pokémon"></div>
+<p class="sub">Share of six-Pokémon teams in the selected events.</p>
+<table><thead><tr><th>Pokémon</th><th>Teams</th><th>Usage</th><th title="Number of teams placing first through eighth">Top 8</th><th aria-label="Add or remove"></th></tr></thead><tbody id="results"></tbody></table>
+<div class="row" id="pages"><button id="prev">Previous</button><small id="range"></small><button id="next">Next</button></div></section>
+<section class="panel" id="insight"><div class="row"><h2 id="heading">Common partners</h2><span id="matchN"></span></div>
+<p id="lead" class="sub"></p><div id="partners"></div>
+<div id="perf" class="perf"></div><div id="sample"></div>
+</section>
+</div>
+<footer>Independent VGC research tool. Data from <a href="https://play.limitlesstcg.com/" target="_blank" rel="noopener">Limitless Play</a>. Usage counts registrations, including repeat entrants. Partner frequencies describe submitted rosters. They do not measure battle performance or validate team legality.</footer>
+</main>
+<dialog id="sourceBox"><div class="row"><h2>Sample &amp; sources</h2><button class="close" aria-label="Close">×</button></div>
+<p id="stamp"></p><p>Up to eight recent public online events with at least 30 entrants and published teams, selected from the latest 100 VGC listings. Each event either has the M-D format tag or mentions M-D in its title. Title matches are provisional. The source labels below are preserved.</p>
+<div id="list"></div><p>Field usage counts distinct team entries with six named Pokémon. Top 8 counts entries with a recorded placing of 1–8. Decisive results require two known sheets and a winner. Matches where both sides have the selected core are excluded from its record. An event with mixed round types is excluded from the best-of-three filter.</p><p>Entries are weighted equally, so large events count more. Sheets do not establish lead pairs, the four brought, or stat spreads. This report works offline and never sends your roster to a server.</p></dialog>
+<dialog id="importBox"><div class="row"><h2>Paste team</h2><button class="close" aria-label="Close">×</button></div><p>Paste a Showdown team with blank lines between sets, or type up to six names separated by commas. Only species in this snapshot can be selected. Moves, spreads and items are ignored.</p><textarea id="paste" aria-label="Team text" placeholder="Heatran, Rillaboom"></textarea><div id="error" role="alert"></div><button class="primary" id="apply">Use these Pokémon</button></dialog>
+<dialog id="promptBox"><div class="row"><h2>ChatGPT brief</h2><button class="close" aria-label="Close">×</button></div><p>Copy this into ChatGPT. Add your own moves and stat points for a more specific review. The report makes no AI calls.</p><textarea id="brief" aria-label="Coaching brief"></textarea><div id="feedback" role="status"></div><button class="primary" id="copy">Copy brief</button></dialog>
+<script id="data" type="application/json">__SCOUT_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('data').textContent), events=data.events;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=(n,d)=>d?(100*n/d).toFixed(1)+'%':'—';
+const url=e=>'https://play.limitlesstcg.com/tournament/'+encodeURIComponent(e.id)+'/standings';
+const date=s=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const shortDate=s=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+const letters=s=>s.toLowerCase().replace(/♀/g,'f').replace(/♂/g,'m').replace(/[^a-z0-9]/g,'');
+const aliases=new Map();
+for(const e of events) for(const t of e.sheets){
+  t.event=e;t.names=t.mons.map(m=>m[0]);
+  for(const name of t.names){
+    aliases.set(letters(name),name);
+    for(const [a,b] of [['Alolan','Alola'],['Hisuian','Hisui'],['Galarian','Galar']])
+      if(name.startsWith(a+' '))aliases.set(letters(name.slice(a.length)+b),name);
+    if(name.endsWith(' Rotom'))aliases.set(letters('Rotom'+name.split(' ')[0]),name);
+    if(name==='Eternal Flower Floette')aliases.set('floetteeternal',name);
+    if(name.startsWith('Tatsugiri '))aliases.set(letters(name.replace(' Form','')),name);
+    if(name==='Paldean Tauros Blaze Breed')aliases.set('taurospaldeablaze',name);
+  }
+}
+events.forEach((e,i)=>$('filter').add(new Option(shortDate(e.date)+' · '+e.name,String(i))));
+$('filter').options[0].text='All '+events.length+' tournaments';
+$('filter').options[1].disabled=!events.some(e=>e.mode==='BO3');
+const checked=new Date(data.checkedAt||data.capturedAt);
+$('fresh').textContent='Limitless last checked '+date(checked)+' at '+checked.toISOString().slice(11,16)+' UTC';
+$('stamp').textContent='Data last changed on '+date(data.capturedAt)+' UTC. Dates below are tournament start dates in UTC.';
+$('list').innerHTML=events.map(e=>'<div><a target="_blank" rel="noopener" href="'+url(e)+'">'+esc(e.name)+' ↗</a><small>'+date(e.date)+' · '+e.sheets.length+'/'+e.players+' sheets · '+esc(e.mode)+' · '+esc(e.platform)+'</small><small>API tag '+esc(e.rawFormat)+' · M-D from '+esc(e.basis)+'</small></div>').join('');
+const example=['Heatran','Rillaboom'].filter(n=>aliases.has(letters(n)));
+let core=example.slice(), page=0, selected, sheets, ranking, matching, partners, wins, losses, best, sampleId=0;
+const pageSize=10;
+function count(rows){
+  const tally=new Map();
+  for(const t of rows)for(const n of t.names){
+    if(!tally.has(n))tally.set(n,{n,total:0,top:0});
+    const v=tally.get(n);v.total++;if(t.place>=1&&t.place<=8)v.top++;
+  }
+  return [...tally.values()].sort((a,b)=>b.total-a.total||a.n.localeCompare(b.n));
+}
+function action(n){
+  const on=core.includes(n);
+  return '<button class="add '+(on?'in':'')+'" aria-label="'+(on?'Remove ':'Add ')+esc(n)+'" data-pick="'+esc(n)+'" '+(!on&&core.length===6?'disabled':'')+'>'+(on?'✓':'+')+'</button>';
+}
+function showTable(){
+  const q=letters($('search').value);
+  const items=ranking.filter(x=>letters(x.n).includes(q));
+  page=Math.min(Math.max(0,page),Math.max(0,Math.ceil(items.length/pageSize)-1));
+  const offset=page*pageSize;
+  $('results').innerHTML=items.slice(offset,offset+pageSize).map(x=>{
+    const f=pct(x.total,sheets.length);
+    return '<tr><td><span class="rank">'+(ranking.indexOf(x)+1)+'</span>'+esc(x.n)+'</td><td>'+x.total+'</td><td class="meter">'+f+'<div><i style="width:'+f+'"></i></div></td><td>'+x.top+'</td><td>'+action(x.n)+'</td></tr>';
+  }).join('')||'<tr><td colspan="5">No match in these events. Try another name or sample.</td></tr>';
+  $('range').textContent=items.length?(offset+1)+'–'+Math.min(offset+pageSize,items.length)+' of '+items.length:'0 found';
+  $('prev').disabled=!page;$('next').disabled=offset+pageSize>=items.length;
+}
+function showSample(){
+  if(!matching.length){$('sample').innerHTML='<h3>No matching team sheet</h3><p>Remove one pick or expand the event filter to find examples.</p>';return;}
+  sampleId=(sampleId+matching.length)%matching.length;
+  best=matching[sampleId];
+  const content=best.mons.map(([n,item,ability,nature,moves])=>'<div class="set"><b>'+esc(n)+'</b> · '+esc(item||'Item unknown')+'<small>'+esc([ability,nature].filter(Boolean).join(' · '))+'</small>'+esc(Array.isArray(moves)?moves.join(' / '):'Moves unknown')+'</div>').join('');
+  $('sample').innerHTML='<div class="row"><h3>Example team</h3><small>'+(sampleId+1)+' of '+matching.length+'</small></div><p>'+esc(best.names.join(' · '))+'</p><a target="_blank" rel="noopener" href="'+url(best.event)+'">'+(best.place?'Place '+best.place:'Unranked')+' · '+esc(best.event.name)+' ↗</a><div class="group" style="margin-top:12px"><button class="load" id="load">Use this six</button><button id="another" '+(matching.length<=1?'disabled':'')+'>Next sheet</button></div><details><summary>Moves, items and abilities</summary>'+content+'</details>';
+  $('load').onclick=()=>{core=best.names.slice();redraw();};
+  $('another').onclick=()=>{sampleId++;showSample();};
+}
+function redraw(){
+  const f=$('filter').value;
+  selected=f==='all'?events:f==='bo3'?events.filter(e=>e.mode==='BO3'):[events[Number(f)]];
+  sheets=selected.flatMap(e=>e.sheets);
+  ranking=count(sheets);
+  const has=t=>core.every(n=>t.names.includes(n));
+  matching=sheets.filter(has).sort((a,b)=>(a.place||99999)-(b.place||99999));
+  partners=count(matching).filter(x=>!core.includes(x.n));
+  wins=0;losses=0;
+  if(core.length)for(const e of selected)for(const [w,l] of e.matches){
+    const a=has(e.sheets[w]),b=has(e.sheets[l]);
+    if(a&&!b)wins++;if(!a&&b)losses++;
+  }
+  const first=selected[selected.length-1].date,last=selected[0].date;
+  const span=first.slice(0,10)===last.slice(0,10)?date(last):first.slice(0,7)===last.slice(0,7)?Number(first.slice(8,10))+'–'+date(last):date(first)+' – '+date(last);
+  $('tally').textContent='M-D sample  ·  '+span+'  ·  '+sheets.length+' teams  ·  '+selected.length+(selected.length===1?' event':' events');
+  const provisional=selected.filter(e=>e.basis==='title').length;
+  $('how').textContent=provisional?provisional+(provisional===1?' event tagged':' events tagged')+' M-D by title only ⓘ':'How the sample was selected';
+  $('slots').innerHTML=Array.from({length:6},(_,i)=>core[i]?'<button class="slot filled" data-pick="'+esc(core[i])+'" aria-label="Clear slot '+(i+1)+' '+esc(core[i])+'">'+esc(core[i])+'<span>×</span></button>':'<button class="slot empty" data-empty="1" aria-label="Find Pokémon for slot '+(i+1)+'">＋ Slot '+(i+1)+'</button>').join('');
+  $('status').textContent=core.length+' of 6 chosen   /   '+(core.length?matching.length+' matching team sheet'+(matching.length===1?'':'s'):'Pick a Pokémon to begin');
+  $('clear').disabled=!core.length;$('demo').disabled=!example.length;
+  $('heading').textContent=!core.length?'Start a core':core.length===6?'Roster check':'Common partners';
+  $('matchN').textContent=matching.length+' of '+sheets.length+' teams';
+  $('lead').textContent=!core.length?'Choose a starting point from the most frequent picks.':!matching.length?'No listed team used every pick together. A rare core can still work.':core.length===6?'These teams registered the same six, regardless of moves and items.':'Other picks on teams with '+core.join(' + ')+'. Each percentage uses the '+matching.length+' matching sheets.';
+  $('partners').innerHTML=partners.slice(0,5).map(x=>{
+    const f=pct(x.total,matching.length);
+    return '<div class="partner"><strong>'+esc(x.n)+'</strong><div class="pbar"><i style="width:'+f+'"></i></div><span>'+x.total+'</span><span>'+f+'</span>'+action(x.n)+'</div>';
+  }).join('');
+  $('perf').hidden=!core.length||!matching.length;
+  $('perf').innerHTML='<b>Recorded sets &nbsp; '+wins+' W / '+losses+' L</b> &nbsp; '+pct(wins,wins+losses)+'<small>Only decisive results where one side had the full selection. '+(wins+losses<30?'Small sample. ':'')+'This record cannot predict your win rate.</small>';
+  sampleId=0;showSample();showTable();
+}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.classList.contains('close'))b.closest('dialog').close();
+  if(b.dataset.empty){$('search').focus();$('search').select();return;}
+  const n=b.dataset.pick;if(!n)return;
+  if(core.includes(n))core=core.filter(x=>x!==n);
+  else if(core.length<6)core.push(n);
+  redraw();
+});
+$('filter').onchange=()=>{page=0;redraw();};
+$('clear').onclick=()=>{core=[];$('search').value='';page=0;redraw();};
+$('demo').onclick=()=>{core=example.slice();$('search').value='';page=0;redraw();};
+$('search').oninput=()=>{page=0;showTable();};
+$('prev').onclick=()=>{page--;showTable();};$('next').onclick=()=>{page++;showTable();};
+$('how').onclick=$('sources').onclick=()=>$('sourceBox').showModal();
+$('import').onclick=()=>{$('error').textContent='';$('importBox').showModal();};
+$('apply').onclick=()=>{
+  const text=$('paste').value.trim().replace(/\r/g,'').replace(/^===.*===\s*/,'');
+  const chunks=text.includes('@')||/\n\s*\n|\n- /.test(text)?text.split(/\n\s*\n/):text.split(/[,\n]+/);
+  const names=chunks.map(c=>c.trim().split('\n')[0].split('@')[0].trim().replace(/\s+\([MF]\)$/i,'').replace(/^.*\(([^)]+)\)$/,'$1').trim()).filter(Boolean);
+  const unknown=names.filter(s=>!aliases.has(letters(s)));
+  const found=names.map(s=>aliases.get(letters(s)));
+  if(!names.length||names.length>6||unknown.length||new Set(found).size!==names.length){
+    $('error').textContent=unknown.length?'This snapshot does not include '+unknown.join(', ')+'.':'Enter one to six distinct Pokémon.';return;
+  }
+  core=found;$('importBox').close();$('search').value='';page=0;redraw();
+};
+$('coach').onclick=()=>{
+  const lines=[
+    'Help me prepare a Pokémon Champions VGC Regulation M-D doubles team for practice. Keep my chosen core unless you explain a trade-off.',
+    core.length?'I chose '+core.join(', ')+'.':'I have not chosen my first pick yet.',
+    'Limitless Play · '+$('tally').textContent+' · '+(selected.length===1?selected[0].id:$('filter').selectedOptions[0].text)+'. The number of events classified by title only is '+selected.filter(e=>e.basis==='title').length+'.',
+    core.length?'My full selection appeared on '+matching.length+(matching.length===1?' sheet. ':' sheets. ')+'Against teams without the full core, the recorded set total was '+wins+' W / '+losses+' L.':'No core-specific results yet.',
+    partners.length?'Common additional picks include '+partners.slice(0,5).map(x=>x.n+' '+x.total+'/'+matching.length).join(', ')+'.':'No additional picks to report.',
+    'The most common field picks were '+ranking.slice(0,8).map(x=>x.n+' '+x.total+'/'+sheets.length).join(', ')+'.'
+  ];
+  if(matching.length){
+    lines.push('These example sets come from a tournament. My own sets may differ. '+url(best.event));
+    for(const [n,item,ability,nature,moves] of best.mons)lines.push([n,item,ability,nature,Array.isArray(moves)?moves.join(', '):''].filter(Boolean).join(' / '));
+  }
+  lines.push('Distinguish observations from hypotheses. These data omit stat spreads, leads, actual four picks and turn logs. Do not invent calculations, wins, legality checks or simulations. Flag any assumptions, including format validity.',
+  'Propose a complete six if needed, two lead pairs with the other two picks for each, and a speed-control plan. Suggest one change, what it may cost, and three practice matchups to test before and after. Ask for my precise sets where necessary.');
+  $('brief').value=lines.join('\n');$('feedback').textContent='';$('promptBox').showModal();
+};
+$('copy').onclick=async()=>{
+  const box=$('brief');box.select();
+  try{await navigator.clipboard.writeText(box.value);$('feedback').textContent='Copied. Paste into ChatGPT.';}
+  catch{let ok=false;try{ok=document.execCommand('copy');}catch{}$('feedback').textContent=ok?'Copied. Paste into ChatGPT.':'The brief is selected. Use Ctrl+C or your device’s Copy command.';}
+};
+redraw();
+</script>
+</body></html>

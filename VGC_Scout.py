@@ -1,0 +1,107 @@
+# Databricks notebook source
+# MAGIC %md
+# MAGIC # VGC Scout
+# MAGIC Run from a Git source containing this notebook and its sibling files.
+# MAGIC The scheduled job saves one row per tournament in the vgc_scout schema.
+# MAGIC Set **save_delta** to **no** for a read-only preview.
+# MAGIC The summaries below always show the current file, including in preview mode.
+
+# COMMAND ----------
+
+import json
+from pathlib import Path
+from lakehouse_rows import SCHEMA, event_rows
+
+dbutils.widgets.dropdown("save_delta", "yes", ["yes", "no"])
+snapshot = json.loads((Path.cwd() / "snapshot" / "events.json").read_bytes())
+rows = event_rows(snapshot)
+print("Limitless checked", snapshot.get("checkedAt", snapshot["capturedAt"]))
+incoming = spark.createDataFrame(rows, schema=SCHEMA)
+incoming.createOrReplaceTempView("scout_incoming")
+display(spark.sql("""
+SELECT event_id, start_utc, event_name, api_format, regulation_basis, match_format,
+       platform, valid_sheets, players, size(sets) AS decided_sets, captured_at
+FROM scout_incoming ORDER BY start_utc DESC
+"""))
+
+# COMMAND ----------
+
+if dbutils.widgets.get("save_delta") == "yes":
+    spark.sql("CREATE SCHEMA IF NOT EXISTS vgc_scout")
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS vgc_scout.events_v1 USING DELTA
+        AS SELECT * FROM scout_incoming WHERE false
+    """)
+    spark.sql("""
+        MERGE INTO vgc_scout.events_v1 AS dest USING scout_incoming AS src
+        ON dest.event_id = src.event_id
+        WHEN MATCHED AND src.captured_at > dest.captured_at THEN UPDATE SET *
+        WHEN NOT MATCHED THEN INSERT *
+    """)
+    display(spark.sql("""
+        SELECT count(*) AS stored_events, sum(valid_sheets) AS stored_sheets,
+               sum(size(sets)) AS decided_sets FROM vgc_scout.events_v1
+    """))
+    spark.sql("""
+        CREATE OR REPLACE VIEW vgc_scout.team_usage AS
+        SELECT e.event_id, e.start_utc, e.event_name, e.api_format, e.regulation_basis,
+               e.match_format, m.species, count(*) AS sheets,
+               count_if(t.placing BETWEEN 1 AND 8) AS top8_sheets,
+               round(100.0 * count(*) / e.valid_sheets, 1) AS usage_pct
+        FROM vgc_scout.events_v1 e
+        LATERAL VIEW explode(e.teams) t1 AS t
+        LATERAL VIEW explode(t.roster) m1 AS m
+        GROUP BY e.event_id, e.start_utc, e.event_name, e.api_format,
+                 e.regulation_basis, e.match_format, m.species, e.valid_sheets
+    """)
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Team usage by event format
+# MAGIC Tournament titles provide provisional M-D labels. Review them before
+# MAGIC treating an event as a verified example of that regulation.
+
+# COMMAND ----------
+
+spark.sql("""
+CREATE OR REPLACE TEMP VIEW scout_picks AS
+SELECT event_id, match_format, t.sheet_id, t.placing, m.species,
+       m.item, m.moves, m.ability, m.nature
+FROM scout_incoming
+LATERAL VIEW explode(teams) t1 AS t
+LATERAL VIEW explode(t.roster) m1 AS m
+""")
+display(spark.sql("""
+WITH counts AS (
+  SELECT match_format, species, count(*) AS sheets,
+         count_if(placing BETWEEN 1 AND 8) AS top8_sheets
+  FROM scout_picks GROUP BY match_format, species
+), totals AS (
+  SELECT match_format, sum(valid_sheets) AS total FROM scout_incoming GROUP BY match_format
+)
+SELECT c.*, round(100.0 * sheets / total, 1) AS usage_pct
+FROM counts c JOIN totals USING (match_format)
+ORDER BY c.match_format, sheets DESC, species
+"""))
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Common third partners
+# MAGIC Change the two species below to investigate a different core.
+
+# COMMAND ----------
+
+display(spark.sql("""
+WITH core AS (
+  SELECT event_id, sheet_id FROM scout_picks
+  WHERE species IN ('Heatran', 'Rillaboom')
+  GROUP BY event_id, sheet_id HAVING count(DISTINCT species) = 2
+)
+SELECT p.match_format, p.species, count(*) AS appearances
+FROM scout_picks p JOIN core USING (event_id, sheet_id)
+WHERE species NOT IN ('Heatran', 'Rillaboom')
+GROUP BY p.match_format, p.species
+ORDER BY p.match_format, appearances DESC, species
+"""))

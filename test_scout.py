@@ -51,7 +51,9 @@ class TestScout(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             page = Path(d) / 'index.html'
             report(json.loads(SNAPSHOT.read_bytes()),page)
-            scripts = re.findall(r'<script>(.*?)</script>',page.read_text(encoding="utf-8"),re.S)
+            html = page.read_text(encoding="utf-8")
+            self.assertTrue('rel="icon" href="data:image/svg+xml' in html, "The offline page needs its own icon")
+            scripts = re.findall(r'<script>(.*?)</script>',html,re.S)
             self.assertTrue(scripts)
             for js in scripts:
                 subprocess.run(['node','--check'], input=js, encoding='utf-8', check=True)

@@ -104,6 +104,7 @@ $('generate').onclick=()=>{
 };
 function updateStudio(){
   const trends=historyMode();
+  document.title=trends?'VGC Scout · Meta trends':'VGC Scout · Team builder';
   for(const id of ['court','teamView'])$(id).hidden=trends;
   for(const id of ['history','historyHead'])$(id).hidden=!trends;
   $('teamLink').setAttribute('aria-current',trends?'false':'page');

@@ -105,3 +105,26 @@ WHERE species NOT IN ('Heatran', 'Rillaboom')
 GROUP BY p.match_format, p.species
 ORDER BY p.match_format, appearances DESC, species
 """))
+
+# COMMAND ----------
+
+# Report verified counts to the Jobs API so the import can be checked without SQL access.
+if dbutils.widgets.get("save_delta") == "yes":
+    result = spark.sql("""
+        SELECT count(*) AS events, sum(d.valid_sheets) AS teams,
+               sum(size(d.sets)) AS decided_sets
+        FROM vgc_scout.events_v1 d JOIN scout_incoming i
+        ON i.event_id = d.event_id AND i.captured_at = d.captured_at
+    """).first().asDict()
+    expected = {"events": len(rows), "teams": sum(r[8] for r in rows),
+                "decided_sets": sum(len(r[-1]) for r in rows)}
+    if result != expected:
+        raise ValueError(f"Snapshot verification failed. Expected {expected}, read {result}")
+    picks = spark.sql("""
+        SELECT sum(u.sheets) AS slots FROM vgc_scout.team_usage u
+        JOIN scout_incoming i ON u.event_id = i.event_id
+    """).first()["slots"]
+    if picks != 6 * expected["teams"]:
+        raise ValueError("Missing or repeated Pokémon slots in the usage view")
+    result.update(slots=picks, checked_at=snapshot.get("checkedAt", snapshot["capturedAt"]))
+    dbutils.notebook.exit(json.dumps(result))

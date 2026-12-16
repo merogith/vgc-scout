@@ -137,6 +137,8 @@ def report(data, dest):
     template = (ROOT / "template.html").read_text(encoding="utf-8")
     for token, name in (("ENGINE", "engine.js"), ("TYPES", "types.json"),
                         ("STUDIO", "studio.js"), ("CHART", "charts.js"), ("DESIGN", "studio.css"),
+                        ("MATCH", "matchups.js"), ("LABJS", "lab.js"), ("REFERENCE", "reference.json"),
+                        ("LABHTML", "lab.html"), ("LABCSS", "lab.css"),
                         ("LICENSE", "SHOWDOWN-LICENSE.txt")):
         template = template.replace("__SCOUT_" + token + "__", (ROOT / name).read_text(encoding="utf-8"))
     if template.count("__SCOUT_DATA__") != 1:

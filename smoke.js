@@ -34,6 +34,24 @@
     check(document.documentElement.scrollWidth<=innerWidth+1,'chart overflow');
     $('teamLink').click();await wait(100);
     check(document.documentElement.scrollWidth<=innerWidth+1,'team overflow');
+    $('labLink').click();await wait(180);
+    check(!$('labPane').hidden&&$('ourFour').options.length===15,'fours');
+    check($('theirLead').options.length===6&&$('pressure').querySelectorAll('button').length===36,'matrix and leads');
+    check(document.documentElement.scrollWidth<=innerWidth+1,'matchup overflow');
+    $('simulate').click();await wait(500);
+    check($('trials').textContent.includes('100 trials'),'trial results');
+    $('compareLeads').click();await wait(1500);
+    check($('leadResults').querySelectorAll('button').length===6,'compare lead pairs');
+    select('ourFour','1');
+    check(!$('leadResults').textContent,'old lead comparison');
+    check(!$('trials').textContent.includes('100 trials'),'stale result');
+    $('pasteRival').click();
+    $('labPaste').value='Heatran, Rillaboom';
+    $('labApply').click();
+    check($('labError').textContent.includes('six'),'incomplete input');
+    $('labModal').close();
+    $('teamLink').click();await wait(100);
+    check(core.join()===old.join(),'roster retained');
     document.documentElement.dataset.qa='pass';
   }catch(error){document.body.textContent=error.stack;document.documentElement.dataset.qa='fail';}
 })();

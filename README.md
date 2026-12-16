@@ -1,6 +1,6 @@
 # VGC Scout
 
-[Build a team](https://merogith.github.io/vgc-scout/#builder) · [Explore meta trends](https://merogith.github.io/vgc-scout/#trends) · [Daily refresh history](https://github.com/merogith/vgc-scout/actions/workflows/scout.yml)
+[Test a matchup](https://merogith.github.io/vgc-scout/#matchups) · [Build a team](https://merogith.github.io/vgc-scout/#builder) · [Explore meta trends](https://merogith.github.io/vgc-scout/#trends) · [Daily refresh history](https://github.com/merogith/vgc-scout/actions/workflows/scout.yml)
 
 Compare Pokémon Champions VGC tournament rosters and build a six-Pokémon practice team. The page trains a small statistical model in your browser. It works offline after download, without a sign-in or API key. See [the original tool comparison and build plan](RESEARCH.md).
 
@@ -12,7 +12,22 @@ Compare Pokémon Champions VGC tournament rosters and build a six-Pokémon pract
 4. On a full team, select **Replace** for a single slot and compare how many shared or uncovered weaknesses remain. This keeps the other five sets when available. **Suggest sets for six** refreshes all six sets. Use **Undo** to go back, **View sets & export** for Showdown text, or **ChatGPT brief** to take the analysis to your own ChatGPT session.
 5. In **Meta trends**, compare three Pokémon by day, inspect a point, open the daily table or select a rising or falling Pokémon to plot it. The tournament filter applies to both pages. Time windows apply to the charts and end on the last sampled day.
 
-Team selections stay in the tab and disappear on reload. The builder does not check legality, assign Stat Points, simulate battles or predict wins. Verify the proposed sets before playing.
+Team selections stay in the tab and disappear on reload. Check legality and assign Stat Points before playing. The experimental simulator is available under Matchups.
+
+## Test a matchup
+
+1. Open **Matchups**. A full team with sets carries over from the builder. A partial selection gets suggested sets for the test. Inspect the origin line to see whether a fallback roster was needed. **Send to builder** applies the team.
+2. Select a tournament opponent from up to 40 frequent rosters in the current sample or paste six on either side. Each opposing preset uses one submitted sheet. In Matchups, Showdown moves are used. Names without moves use frequent sets from the filtered sample. Unsupported pasted move names are rejected. Tournament sheet moves that cannot be modeled appear in a warning.
+3. The first options recommend a four and two leads on each side. All 15 groups of four are ranked against the entire opposing six using expected attack pressure, incoming risk, backup options and support roles. Each four has six possible leads. Change either plan, then select an attack matrix cell for the best modeled move in each direction.
+4. **Run simulation** tests the chosen plans in 50, 100 or 500 trials and shows the first turn log. **Compare all six leads** runs 100 trials per pair against the same opposing plan. Select a row to rerun that opening. The seed is fixed for reproducibility. These are exploratory simulations, with no measured correspondence to tournament win rates.
+
+### Simulation assumptions
+
+The original browser model uses a normalized durability score based on base HP and a pressure estimate from move power, offense, defense, type, same-type bonus, accuracy and spread. Each active member chooses a move and target using a noisy short-term score. Reserves replace defeated members at the next turn. Move priority, speed, Tailwind, Trick Room, Protect, Detect, Fake Out, redirection, Helping Hand and two speed-lowering attacks are approximated. Effects on speed update the next turn. The model counts unresolved trials at 12 turns as draws.
+
+It omits switching decisions, friendly fire, most status and secondary effects, Mega Evolution, items, ability effects, weather, terrain, natures, Stat Points and exact game damage calculations. Damaging moves with no listed power receive a rough value of 65. Variable, multi-hit and conditional attacks can be inaccurate. Review the warnings and the actual sets. Neither the chosen four nor the leads are recorded in the source sheets.
+
+The static reference.json contains numerical species attributes and move metadata extracted with build_reference.py from [Pokémon Showdown species](https://github.com/smogon/pokemon-showdown/blob/master/data/pokedex.ts) and [moves](https://github.com/smogon/pokemon-showdown/blob/master/data/moves.ts). Its [MIT license](SHOWDOWN-LICENSE.txt) is embedded in the offline page. These are general reference values and can differ from Champions.
 
 ## Regulation filters and event coverage
 
@@ -67,7 +82,7 @@ Only the optional save job requests repository write permission. If the branch i
 
 ## Data definitions and limits
 
-- **Scope.** The daily collector checks the latest 250 VGC listings for public online events with published sheets and at least 16 entrants since 2 December 2026. It reads three additional pages per run when needed and saves a cursor. Up to 36 event requests cover two recent rechecks, new arrivals and an ordered retry queue. It moves rejected listings behind untried ones and retains old samples. It retains older tournaments by ID. An M-D API tag qualifies directly. Title matches including M-D, M/D, MD and M D are provisional, and titles with “no restrictions” are excluded. The original API format is preserved. Change the regulation in both the collector and template when the season changes.
+- **Scope.** The daily collector checks the latest 250 VGC listings for public online events with published sheets and at least 16 entrants since 2 December 2026. It reads three additional pages per run when needed and saves a cursor. Up to 36 event requests cover two recent rechecks, new arrivals and an ordered retry queue. It moves rejected listings behind untried ones and retains older tournaments by ID. An M-D API tag qualifies directly. Title matches including M-D, M/D, MD and M D are provisional, and titles with “no restrictions” are excluded. The original API format is preserved. Change the regulation in both the collector and template when the season changes.
 - **Time series.** Registrations are pooled by tournament start date in UTC. Zero denotes a sampled day without the selected species. Gaps indicate dates without sampled events. Movers compare equal-length calendar windows at the beginning and end of the range, skipping the middle day for odd lengths. Each window is weighted by team entries. Changes are in percentage points.
 - **Freshness.** The page displays the last successful API check. The Sources dialog reports when the underlying sample changed. The GitHub run shows the last attempted refresh. The scheduled job samples recent events and can miss events between runs. Listings may be delayed or corrected after collection. Review the saved pending IDs and the latest check time. A [Limitless webhook](https://docs.limitlesstcg.com/developer/webhooks) requires approval and reports tournament completion.
 - **Privacy.** Raw player names and IDs are discarded. Sheets retain their moves, held items, abilities, natures, placing and event link. Public source data can allow reidentification. Keep private practice teams and replays separate from this report.
@@ -77,7 +92,7 @@ Only the optional save job requests repository write permission. If the branch i
 
 ## Daily quality gates and monitoring
 
-The Actions workflow discovers test_quality.py both before and after the API refresh. A failing check prevents publication. The suite includes an offline collector backlog fixture, one generation attempt per event and strategy, replacement checks and browser smoke tests at small and wide widths. Chrome or Edge is required for browser QA. In GitHub Actions its absence is a failure. The slower benchmark is separate from the daily checks.
+The Actions workflow discovers test_quality.py both before and after the API refresh. A failing check prevents publication. The suite includes an offline collector backlog fixture, one generation attempt per event and strategy, replacement checks and browser smoke tests at small and wide widths. Chrome or Edge is required for browser QA. In GitHub Actions its absence is a failure. Each build also tests the 36-cell matchup matrix, all bring-four and lead combinations, sample tournament simulations, mirrored teams, repeatability and the six-lead comparison. The slower recommendation benchmark is separate from the daily checks.
 
 The Databricks notebook records one row per successfully checked snapshot in vgc_scout.refresh_log. Query vgc_scout.monitoring for the latest row, pending count and freshness. A snapshot ages into stale status at 36 hours. The elapsed time covers notebook processing up to monitoring. Jobs run history also includes startup and can show failed attempts. The optional billing query is scoped to this project job and workspace in monitor.py. Change both IDs when forking. The seven-day number is a rolling sum of available DBU entries through the reported date and may lag. Never total these overlapping windows. Null means missing or unavailable billing data. No credentials or billing records are sent to the public site.
 

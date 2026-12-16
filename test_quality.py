@@ -61,6 +61,9 @@ class Quality(unittest.TestCase):
     def test_quality(self):
         subprocess.run(["node","quality.js"],cwd=ROOT,check=True,timeout=180)
 
+    def test_matchups(self):
+        subprocess.run(["node","test_matchups.js"],cwd=ROOT,check=True,timeout=40)
+
     def test_browser(self):
         candidates = [shutil.which(n) for n in ("google-chrome","chromium","msedge")]
         candidates.append(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")

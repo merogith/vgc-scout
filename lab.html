@@ -1,0 +1,45 @@
+<div id="labPane" hidden>
+<div class="row labTitle"><div><h1>Matchups</h1><p>Choose your four, check the lead pair and compare both sides.</p></div><a href="#builder">Edit in team builder</a></div>
+<div class="labSides">
+<section class="panel side you"><div class="row"><h2>Your team</h2><button id="pasteOwn">Paste six</button></div>
+<div class="group"><button id="fromBuilder">Use builder team</button><button id="saveBuilder">Send to builder</button></div>
+<p class="sub" id="ownOrigin"></p><div id="ownSet"></div></section>
+<section class="panel side rival"><div class="row"><h2>Opponent</h2><button id="pasteRival">Paste six</button></div>
+<select id="opponent" aria-label="Tournament opponent"></select>
+<p class="sub" id="rivalOrigin"></p><div id="rivalSet"></div></section>
+</div>
+<p id="labStatus" role="status"></p>
+<div id="tested">
+<section class="panel plan">
+<div class="row"><h2>Bring four</h2><small>15 combinations · 6 possible leads each</small></div>
+<p class="sub">Option 1 is the model’s pick. Change either side to test another plan.</p>
+<div class="labSides">
+<div class="you"><h3>Your plan</h3><label>Bring four<select id="ourFour"></select></label><label>Lead pair<select id="ourLead"></select></label><div id="ourPicks"></div></div>
+<div class="rival"><h3>Opponent’s plan</h3><label>Bring four<select id="theirFour"></select></label><label>Lead pair<select id="theirLead"></select></label><div id="theirPicks"></div></div>
+</div>
+<div class="keyThreat" id="keyThreat"></div>
+<details><summary>How the four are ranked</summary><p>The model checks the strongest available attack into each opposing species and the pressure it can return. It rewards a second answer, speed control, Fake Out and redirection. The lead pair is scored separately for opening pressure and speed. Both sides are ranked against all six. An opponent’s actual picks are unknown.</p></details>
+</section>
+<section class="panel simulator">
+<div class="row"><h2>Doubles simulation</h2><small>Experimental · fixed seed</small></div>
+<p>Test the selected fours in a simplified model. The share of simulated wins cannot predict a tournament win rate.</p>
+<div class="group"><select id="trialCount" aria-label="Trials"><option value="50">50 trials</option><option value="100" selected>100 trials</option><option value="500">500 trials</option></select><button id="simulate">Run simulation</button><button id="compareLeads">Compare all six leads</button></div>
+<div id="trials" aria-live="polite"></div>
+<div id="leadResults" aria-live="polite"></div>
+<p class="sub" id="modelWarning"></p>
+<details><summary>Assumptions and omitted effects</summary>
+<p>Two leads act on each side. The next reserve fills an open slot at the following turn. The model uses base stats, move power, type matchups, same-type bonus, accuracy, priority and a random damage range. It approximates spread damage, speed changes, Fake Out, Tailwind, Trick Room, Protect, Detect, redirection and Helping Hand. Unresolved trials after 12 turns count as draws.</p>
+<p>The model omits manual switches, Mega Evolution, Stat Points, natures, items, ability effects, weather, terrain, friendly fire, most status and secondary effects, and exact damage rolls. Nonstandard damage moves may use a placeholder power. Item and ability names are shown for reference. It does not validate team legality. Identical inputs reproduce the same trials.</p>
+</details>
+</section>
+<section class="panel">
+<h2>Attack matchups</h2>
+<p class="sub">Each cell shows the type multiplier for your strongest modeled attack into that opponent. Select a cell to compare moves in both directions. Scroll sideways to see every column.</p>
+<div class="tableWrap"><table id="pressure" class="matrix"></table></div>
+<div id="comparison" class="keyThreat" aria-live="polite"></div>
+</section>
+</div>
+</div>
+<dialog id="labModal"><div class="row"><h2 id="labPasteTitle">Paste six</h2><button class="close" aria-label="Close">×</button></div>
+<p>Use six comma-separated names or Showdown sets separated by blank lines. Here, pasted moves are used. Names without moves use the most frequent individual set in this sample. Review the sets before testing.</p>
+<textarea id="labPaste" aria-label="Matchup team"></textarea><p id="labError" role="alert"></p><button class="primary" id="labApply">Use these six</button></dialog>

@@ -122,11 +122,13 @@ function labelSwap(){
 }
 $('replaceSlot').onchange=labelSwap;
 function updateStudio(){
-  const trends=historyMode();
-  document.title=trends?'VGC Scout · Meta trends':'VGC Scout · Team builder';
-  for(const id of ['court','teamView'])$(id).hidden=trends;
+  const trends=historyMode(),testing=location.hash==='#matchups';
+  $('labPane').hidden=!testing;
+  $('labLink').setAttribute('aria-current',testing?'page':'false');
+  document.title=testing?'VGC Scout · Matchups':trends?'VGC Scout · Meta trends':'VGC Scout · Team builder';
+  for(const id of ['court','teamView'])$(id).hidden=trends||testing;
   for(const id of ['history','historyHead'])$(id).hidden=!trends;
-  $('teamLink').setAttribute('aria-current',trends?'false':'page');
+  $('teamLink').setAttribute('aria-current',trends||testing?'false':'page');
   $('trendsLink').setAttribute('aria-current',trends?'page':'false');
   $('undo').hidden=!historyState;$('export').hidden=!chosenSets.size||chosenSets.size!==core.length;
   $('replaceSlot').hidden=core.length!==6;
@@ -135,7 +137,8 @@ function updateStudio(){
     $('replaceSlot').innerHTML='<option value="">Suggest sets for six</option>'+core.map(n=>'<option value="'+esc(n)+'">Replace '+esc(n)+'</option>').join('');
   }
   labelSwap();
-  if(trends)drawHistory();
+  if(testing)enterLab();
+  else if(trends)drawHistory();
   else analyze();
 }
 window.addEventListener('hashchange',()=>{activeDay=-1;redraw();window.scrollTo(0,0);});

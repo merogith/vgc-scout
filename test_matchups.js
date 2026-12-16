@@ -1,0 +1,53 @@
+'use strict';
+const assert=require('assert').strict,E=require('./engine.js')(require('./types.json'));
+const M=require('./matchups.js')(E,require('./reference.json'));
+const events=require('./snapshot/events.json').events;
+const all=events.flatMap(e=>e.sheets),model=E.train(all);
+const get=n=>model.options.get(n)[0].m;
+const a=['Heatran','Rillaboom','Regieleki','Froslass','Primarina','Sneasler'].map(get);
+const b=['Whimsicott','Regidrago','Garchomp','Salamence','Incineroar','Farigiraf'].map(get);
+const first=M.member(['Garchomp','','','',['Earthquake']]);
+assert.equal(M.strongest(first,M.member(get('Salamence'))).impact,0);
+assert.equal(M.strongest(first,M.member(get('Heatran'))).mult,4);
+assert.ok(M.strongest(first,M.member(get('Heatran'))).impact>M.strongest(first,M.member(get('Rillaboom'))).impact);
+assert.throws(()=>M.analyze(a.slice(1),b),/six/i);
+assert.throws(()=>M.analyze([...a.slice(0,5),a[1]],b),/distinct/i);
+assert.throws(()=>M.parse('Heatran, Rillaboom',model),/six/i);
+const own=M.parse(E.exportText(a),model);
+assert.deepEqual(own.map(m=>m[4]),a.map(m=>m[4]));
+const typed=M.parse('Heatran, Rillaboom, Regieleki, Froslass, Primarina, Sneasler',model);
+assert.deepEqual(typed.map(x=>x[0]),a.map(x=>x[0]));
+assert.throws(()=>M.parse('Heatran, Rillaboom, Regieleki, Froslass, Primarina, MissingMon',model),/MissingMon/);
+assert.throws(()=>M.parse(E.exportText(a).replace(a[0][4][0],'MissingMove'),model),/MissingMove/);
+const report=M.analyze(a,b);
+assert.equal(report.plans.length,15);
+assert.equal(new Set(report.plans.map(p=>p.four.slice().sort().join(','))).size,15);
+assert.equal(report.matrix.flat().length,36);
+for(const p of report.plans){
+  assert.equal(p.pairs.length,6);
+  assert.equal(new Set(p.four).size,4);
+  for(const pair of p.pairs)assert.ok(pair.lead.every(i=>p.four.includes(i)));
+}
+const left=M.order(report.plans[0],0),right=M.order(report.rivals[0],0);
+assert.equal(left.length,4);
+const series=M.simulate(report,left,right,100,77);
+assert.equal(series.wins+series.losses+series.draws,100);
+assert.deepEqual(M.simulate(report,left,right,100,77),series);
+assert.ok(series.trace.length&&series.trace.length<=12);
+assert.throws(()=>M.simulate(report,[0,0,1,2],right,100,77),/four/);
+assert.throws(()=>M.simulate(report,left,right,50000,77),/count/);
+const pair=M.tryLead(report,report.plans[0],0,right);
+assert.equal(pair.wins+pair.losses+pair.draws,100);
+assert.equal(pair.wins,M.simulate(report,left,right,100,182).wins);
+assert.deepEqual(pair.lead,left.slice(0,2));
+const mirror=M.analyze(a,a);
+const mirrorResults=M.simulate(mirror,left,left,500,91);
+assert.ok(Math.abs(mirrorResults.wins-mirrorResults.losses)<90);
+for(let i=0;i<events.length;i++){
+  const roster=events[i].sheets[0].mons;
+  const r=M.analyze(roster,a);
+  const x=M.simulate(r,M.order(r.plans[0],0),M.order(r.rivals[0],0),20,782);
+  assert.equal(x.wins+x.losses+x.draws,20);
+  assert.ok(r.plans.every(p=>Number.isFinite(p.score)));
+}
+console.log('PASS matchups, 15 fours × 6 leads, input checks, seeded trials and '+events.length+' tournament examples');

@@ -1,0 +1,58 @@
+#labPane{padding-top:2px}
+.labTitle{margin:0 0 20px}
+.labTitle p{margin:5px 0}
+.labTitle a{font-size:14px}
+.labSides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#labPane section.panel{margin-bottom:18px}
+#labPane .side{border-top:4px solid var(--team)}
+.you{--team:#1946ca;--tint:#edf3ff}
+.rival{--team:#00786b;--tint:#e4f7f4}
+.side h2,.plan h3{color:var(--team)}
+.side button,.side select{font-size:13px;padding:8px 10px}
+.side select,.side .group{margin-top:14px;width:100%}
+#labPane .side .sub{font-size:13px;margin:12px 0}
+#labPane .roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.roster span{display:flex;align-items:center;padding:9px 10px;font-size:13px;font-weight:650;min-height:45px;border-radius:8px;background:var(--tint);overflow-wrap:anywhere}
+#labPane details{margin-top:12px;font-size:14px}
+#labPane details p{margin:7px 0;overflow-wrap:anywhere}
+#labPane .plan .labSides{margin:20px 0}
+.plan select{width:100%;margin-top:4px;padding:9px;font-size:14px;text-overflow:ellipsis}
+.plan label{display:block;color:var(--muted);font-size:13px;margin:9px 0}
+.plan h3{font-size:18px;margin:0}
+.pickLine{padding:10px 12px;border-left:3px solid var(--team);background:var(--tint);display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:14px;overflow-wrap:anywhere}
+.pickLine span{color:var(--muted);font-size:12px}
+.keyThreat{background:#f2f6fd;border-radius:10px;padding:14px 16px;font-size:14px;line-height:1.55}
+.keyThreat p{margin-top:5px}
+#simulate,#labApply{background:var(--blue);color:white;border-color:var(--blue)}
+#simulate:hover,#labApply:hover{background:#1438a2}
+#labPane .simulator>p{margin:10px 0 14px;font-size:14px}
+#labPane #modelWarning{margin-bottom:0;font-size:13px}
+#labError,#labStatus{color:#953d13}
+#labStatus:not(:empty){padding:12px 0}
+#trials:not(:empty){padding-top:18px}
+.outcomes{display:flex;border-radius:6px;overflow:hidden;height:14px;background:#dce4f2;margin:12px 0}
+.outcomes span:first-child{background:var(--blue)}
+.outcomes span:last-child{background:#00786b}
+.scoreline{display:flex;flex-wrap:wrap;justify-content:space-between;gap:9px;font-size:14px}
+.scoreline strong:first-child{color:var(--blue)}
+.scoreline strong:last-child{color:#00786b}
+#trials ol{padding-left:22px}
+#trials li{margin:10px 0}
+#trials li small{display:block}
+#pressure{min-width:780px}
+#pressure button{display:inline-flex;font-size:13px;width:100%;border:1px solid transparent;padding:8px 2px;background:transparent;color:inherit}
+#pressure button:hover,#pressure button[aria-pressed=true]{border-color:currentColor}
+#pressure td{padding:3px}
+#pressure td:first-child{padding:5px 9px}
+#pressure th{max-width:145px;white-space:normal;text-align:center}
+#comparison{margin-top:12px}
+@media(max-width:1050px){header{flex-wrap:wrap}nav{margin-left:0}}
+@media(max-width:780px){.labSides{grid-template-columns:minmax(0,1fr);gap:0}.plan .labSides{gap:20px}nav{justify-content:space-between;gap:3px}nav a{font-size:14px;padding:9px 8px}#labPane .roster{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){nav a{font-size:13px;padding:9px 5px}nav a svg{display:none}.plan label{min-width:0}.labSides>div{min-width:0}.side button{padding:7px}.keyThreat{padding:11px}}
+
+#leadResults:not(:empty){padding:14px 0}
+#leadResults p{font-size:13px;margin:6px 0}
+#leadResults button{width:100%;margin:5px 0;justify-content:space-between;position:relative;padding:11px 9px 13px;overflow:hidden;text-align:left;flex-wrap:wrap}
+#leadResults button[aria-pressed=true]{background:#eff5ff;color:var(--blue)}
+#leadResults b{font-size:13px;white-space:nowrap}
+#leadResults i{position:absolute;height:4px;left:0;bottom:0;background:#2355ce}

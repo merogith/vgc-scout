@@ -56,6 +56,12 @@ test('Time split excludes evaluation teams from training and scores all hidden p
   assert.equal(score.modelTop3,11);
   assert.equal(score.popularityTop3,11);
 });
+test('When pairs tie, favor the candidate registered with multiple kept partners together',()=>{
+  const rows=[['Heatran','Rillaboom','Raichu'],['Raichu','Sneasler'],['Heatran','Garchomp'],['Rillaboom','Garchomp']];
+  const fit=E.train(rows.map(names=>({mons:names.map(n=>[n])})));
+  const core=['Heatran','Rillaboom'];
+  assert.ok(fit.predict(core,'Raichu')>fit.predict(core,'Garchomp'));
+});
 test('Incomplete sets contribute to usage without being suggested, except single-move Ditto',()=>{
   const m=E.train([{mons:[
     ['Sneasler','Grassy Seed','Unburden','Adamant',['Close Combat','Gunk Shot','Protect']],

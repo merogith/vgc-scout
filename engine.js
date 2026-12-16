@@ -19,6 +19,15 @@ function createEngine({dex,chart}) {
     return value;
   }
   const types=Object.keys(chart);
+  function regulation(event){
+    const raw=(event.rawFormat||'').trim().toUpperCase();
+    return raw==='M-D'?'confirmed':['','UNSPECIFIED','CUSTOM'].includes(raw)?'title':'conflict';
+  }
+  function trade(before,after){
+    const gaps=team=>defense(team).filter(r=>r.weak.length&&!r.safe.length).map(r=>r.type);
+    const a=gaps(before),b=gaps(after);
+    return {before:a.length,after:b.length,lost:b.filter(t=>!a.includes(t)),gained:a.filter(t=>!b.includes(t))};
+  }
   function mult(type,n){
     const s=species(n);
     return !s?null:s[1].reduce((x,t)=>x*(chart[t][type]??1),1);
@@ -89,9 +98,10 @@ function createEngine({dex,chart}) {
     return r;
   }
   function train(sheets){
-    const counts=new Map(),pairs=new Map(),sets=new Map();
+    const counts=new Map(),pairs=new Map(),sets=new Map(),rosters=[];
     for(const t of sheets){
       const roster=t.mons.map(m=>m[0]);
+      rosters.push(roster);
       for(const m of t.mons){
         const n=m[0];
         counts.set(n,(counts.get(n)||0)+1);
@@ -111,20 +121,41 @@ function createEngine({dex,chart}) {
     const options=new Map([...sets].map(([n,s])=>[n,[...s.values()].sort((a,b)=>b.freq-a.freq)]));
     const total=sheets.length;
     const pair=(a,b)=>pairs.get(a)?.get(b)||0;
-    // Rank missing team members by a smoothed naive Bayes log posterior.
+    // Count neighbors once per distinct core. Larger overlaps provide stronger evidence.
+    const neighbors=new Map();
+    function overlap(core){
+      if(core.length<2)return null;
+      const id=core.join('|');
+      if(neighbors.has(id))return neighbors.get(id);
+      const score=new Map(),locked=new Set(core);
+      for(const row of rosters){
+        let hits=0;
+        for(const member of row)if(locked.has(member))hits++;
+        if(hits<2)continue;
+        const weight=6**(hits-2);
+        for(const member of row)if(!locked.has(member))score.set(member,(score.get(member)||0)+weight);
+      }
+      if(neighbors.size>=96)neighbors.delete(neighbors.keys().next().value);
+      neighbors.set(id,score);
+      return score;
+    }
+    // Combine a smoothed naive Bayes score with overlapping registrations.
     // The global rate is the prior mean for 12 pseudo-observations per candidate.
-    function predict(core,n){
+    function rank(core){
+      const observed=core.filter(x=>counts.has(x)).sort(),scores=overlap(observed);
+      return n=>{
       const count=counts.get(n)||0;
       if(!count||core.includes(n))return -Infinity;
-      const observed=core.filter(x=>counts.has(x));
       let evidence=0;
       for(const x of observed){
         const base=counts.get(x)/total;
         evidence+=Math.log((pair(n,x)+12*base)/((count+12)*base));
       }
-      return Math.log(count/total)+evidence/Math.sqrt(Math.max(1,observed.length/2));
+      const strength=observed.length>=4?1.15:.85;
+      return Math.log(count/total)+strength*evidence+Math.log1p((scores?.get(n)||0)/6);
+      };
     }
-    return {total,counts,pair,options,predict};
+    return {total,counts,pair,options,rank,predict:(core,n)=>rank(core)(n)};
   }
   function build(model,core,mode='Balanced',excluded='',pinned=new Map()){
     const style=['Tailwind','Trick Room'].includes(mode)?mode:null;
@@ -162,7 +193,13 @@ function createEngine({dex,chart}) {
     // Beam search over species, balancing predictive evidence against uncovered weaknesses.
     for(let i=core.length;i<6;i++){
       const next=new Map();
+      const ranks=new Map();
       for(const b of beam){
+        const names=b.names.join('|');
+        if(!ranks.has(names)){
+          const rank=model.rank(b.names);
+          ranks.set(names,new Map(pool.map(n=>[n,rank(n)])));
+        }
         const used=new Set(b.names.map(n=>species(n)[2]));
         const profile=defense(b.names).filter(x=>x.weak.length);
         const speed=['Speed control','Tailwind','Trick Room'].some(r=>b.tools.has(r));
@@ -188,7 +225,7 @@ function createEngine({dex,chart}) {
             if(x<1&&!row.safe.length){support+=.27*Math.min(3,row.weak.length)+(x===0 ? .12:0);cover.push(row.type);}
             if(x>1)support-=(row.safe.length ? .11:.32)*Math.min(3,row.weak.length);
           }
-          const score=model.predict(b.names,n)+best+support*defWeight;
+          const score=ranks.get(names).get(n)+best+support*defWeight;
           const strongest=b.names.map(x=>[x,model.pair(x,n)]).sort((a,b)=>b[1]-a[1])[0];
           const why=[];
           if(cover.length)why.push('Covers '+cover.slice(0,2).join(' and '));
@@ -201,7 +238,17 @@ function createEngine({dex,chart}) {
           if(!next.has(id)||cand.score>next.get(id).score)next.set(id,cand);
         }
       }
-      beam=[...next.values()].sort((a,b)=>b.score-a.score).slice(0,12);
+      const ordered=[...next.values()].sort((a,b)=>b.score-a.score);
+      if(excluded&&i===5){
+        const old=[...core,excluded];
+        for(const b of ordered)b.trade=trade(old,b.names);
+        const cost=b=>Math.max(0,b.trade.after-b.trade.before);
+        ordered.sort((a,b)=>cost(a)-cost(b)||a.trade.lost.length-b.trade.lost.length||b.score-a.score);
+        // Keep the strongest defensive alternative visible even when its usage is low.
+        const defensive=ordered.slice().sort((a,b)=>a.trade.after-b.trade.after||a.trade.lost.length-b.trade.lost.length||b.score-a.score)[0];
+        if(defensive&&ordered.indexOf(defensive)>2)ordered.splice(2,0,...ordered.splice(ordered.indexOf(defensive),1));
+      }
+      beam=ordered.slice(0,12);
     }
     const distinct=new Set();
     return beam.filter(b=>{
@@ -229,6 +276,6 @@ function createEngine({dex,chart}) {
       nature?nature+' Nature':'',...moves.filter(Boolean).map(m=>'- '+m)
     ].filter(Boolean).join('\n')).join('\n\n');
   }
-  return {key,species,mult,defense,types,days,share,aggregate,movers,roles,train,build,suggest,exportText};
+  return {key,species,mult,defense,types,days,share,aggregate,movers,roles,train,build,suggest,exportText,trade,regulation};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createEngine;

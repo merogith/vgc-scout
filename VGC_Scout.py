@@ -9,6 +9,9 @@
 # COMMAND ----------
 
 import json
+import time
+from monitor import measure
+started_at = time.monotonic()
 from pathlib import Path
 from lakehouse_rows import SCHEMA, event_rows
 
@@ -155,4 +158,36 @@ if dbutils.widgets.get("save_delta") == "yes":
     if history["slots"] != 6 * stored or history["daily_rows"] != history["days"] * history["forms"]:
         raise ValueError("Incomplete daily usage history")
     result.update(slots=picks, history=history, checked_at=snapshot.get("checkedAt", snapshot["capturedAt"]))
+    billing=measure(spark)
+    elapsed=round(time.monotonic()-started_at,2)
+    measured=[(result["checked_at"], result["events"], result["teams"], result["decided_sets"],
+               history["days"], history["forms"], elapsed, billing["status"], billing["dbu"],
+               billing["through"], len(snapshot.get("pending", [])))]
+    spark.createDataFrame(measured, schema="""
+        checked_at STRING, events BIGINT, teams BIGINT, decided_sets BIGINT, event_days INT,
+        forms INT, notebook_seconds DOUBLE, billing_status STRING, dbu_7d DOUBLE,
+        billing_through STRING, pending_events INT
+    """).createOrReplaceTempView("scout_metrics")
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS vgc_scout.refresh_log USING DELTA
+        AS SELECT *, current_timestamp() AS recorded_at FROM scout_metrics WHERE false
+    """)
+    spark.sql("""
+        MERGE INTO vgc_scout.refresh_log AS r
+        USING (SELECT *, current_timestamp() AS recorded_at FROM scout_metrics) AS m
+        ON r.checked_at=m.checked_at
+        WHEN MATCHED THEN UPDATE SET *
+        WHEN NOT MATCHED THEN INSERT *
+    """)
+    spark.sql("""
+        CREATE OR REPLACE VIEW vgc_scout.monitoring AS
+        SELECT *, timestampdiff(HOUR, to_timestamp(checked_at), current_timestamp()) AS age_hours,
+               CASE WHEN timestampdiff(HOUR, to_timestamp(checked_at), current_timestamp()) >= 36
+                    THEN 'stale' WHEN pending_events>0 THEN 'backlog' ELSE 'current' END AS freshness
+        FROM vgc_scout.refresh_log ORDER BY recorded_at DESC LIMIT 1
+    """)
+    last=spark.sql("SELECT checked_at, freshness FROM vgc_scout.monitoring").first()
+    if last["checked_at"]!=result["checked_at"]:
+        raise ValueError("Monitor is missing this snapshot")
+    result.update(billing_7d=billing, notebook_seconds=elapsed, freshness=last["freshness"])
     dbutils.notebook.exit(json.dumps(result))

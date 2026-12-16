@@ -77,15 +77,28 @@ function showVariants(builds,keep,excluded){
   const matches=sheets.filter(t=>b.names.every(n=>t.names.includes(n))).length;
   const facts=active.length?'Shared weaknesses include '+active.slice(0,3).map(r=>r.type+' ('+r.weak.length+')').join(', ')+'.':'No type hits multiple members super effectively.';
   const notes=matches?'This six appears on '+matches+(matches===1?' sheet.':' sheets.'):'This is a new combination in this sample.';
-  const uncovered=names=>E.defense(names).filter(r=>r.weak.length&&!r.safe.length).length;
-  const compare=excluded?'<p><strong>'+esc(excluded)+' → '+esc(b.names[core.indexOf(excluded)])+'</strong> · Shared weaknesses '+E.defense(core).filter(r=>r.weak.length>=2).length+' → '+active.length+' · Uncovered weaknesses '+uncovered(core)+' → '+uncovered(b.names)+'</p>':'';
+  let compare='';
+  if(excluded){
+    const t=b.trade,slot=core.indexOf(excluded),tools=E.roles(b.sets[slot]);
+    const oldRoles=[...new Set([...chosenSets.values()].flatMap(E.roles))];
+    const added=tools.filter(r=>!oldRoles.includes(r));
+    const lostRoles=oldRoles.filter(r=>!b.tools.has(r));
+    const best=Math.min(...builds.map(x=>x.trade.after));
+    compare='<div class="trade"><strong>'+esc(excluded)+' → '+esc(b.names[slot])+'</strong> · Coverage'+
+      (t.after===best?' · Fewest uncovered types among options':'')+
+      '<div>Shared weaknesses '+E.defense(core).filter(r=>r.weak.length>=2).length+' → '+active.length+' · Uncovered '+t.before+' → '+t.after+'</div>'+
+      (t.gained.length?'<div class="gain">No longer exposed to '+t.gained.join(', ')+'</div>':'')+
+      (t.lost.length?'<div class="warn">Newly exposed to '+t.lost.join(', ')+'</div>':'')+
+      (added.length?'<div>New support · '+added.join(', ')+'</div>':'')+
+      (lostRoles.length?'<div class="warn">Lost support · '+lostRoles.join(', ')+'</div>':'')+'</div>';
+  }
   area.innerHTML='<p>'+esc($('strategy').value)+' · '+keep.length+' kept · '+sheets.length+' training teams'+(excluded?' · replacing '+esc(excluded):'')+'</p>'+
    '<div class="group">'+builds.map((_,i)=>'<button data-variant="'+i+'" aria-pressed="'+(i===alternative)+'">Option '+(i+1)+'</button>').join('')+'</div>'+
    compare+'<div class="suggestions">'+b.sets.map(([n,item,ability,nature,moves],i)=>{
      const event=events.find(e=>e.id===b.sources[i]);
      return '<div class="proposal"><div class="row"><b>'+esc(n)+'</b><small>'+esc(item||'No item')+'</small></div><div class="reason">'+esc(b.notes[i])+'</div><details><summary>View set</summary><small>'+esc([ability,nature].filter(Boolean).join(' · '))+'</small><p>'+esc(moves.join(' / '))+'</p>'+(event?'<a target="_blank" rel="noopener" href="'+url(event)+'">Source team sheet ↗</a>':'')+'</details></div>';
    }).join('')+'</div><p>'+facts+' '+notes+'</p><div class="row"><button id="acceptBuild" class="primary">Use this team</button><small>Check legality and assign Stat Points.</small></div>'+
-   '<details><summary>How the AI chooses</summary><p>A naïve Bayes model learns which Pokémon occur together in the selected sheets. It ranks candidates for your core, then searches combinations for type coverage and support moves. Defensive mode increases the weight of coverage. Tailwind and Trick Room require the chosen move. Sets are drawn from individual tournament entries and may come from different teams. The ranking does not predict wins.</p></details>';
+   '<details><summary>How the AI chooses</summary><p>A naïve Bayes model learns which Pokémon occur together in the selected sheets. It also weighs sheets that match several of your picks. For replacements, it prioritizes options that avoid opening defensive gaps. It ranks candidates for your core, then searches combinations for type coverage and support moves. Defensive mode increases the weight of coverage. Tailwind and Trick Room require the chosen move. Sets are drawn from individual tournament entries and may come from different teams. The ranking does not predict wins.</p></details>';
   for(const el of area.querySelectorAll('[data-variant]'))el.onclick=()=>{
     alternative=Number(el.dataset.variant);showVariants(builds,keep,excluded);
   };
@@ -102,6 +115,12 @@ $('generate').onclick=()=>{
     showVariants(builds,kept,replace);
   },35);
 };
+function labelSwap(){
+  const n=$('replaceSlot').value;
+  $('swapLabel').hidden=core.length!==6;
+  $('swapLabel').textContent=n?'Replacing '+n:'Keep all six and suggest sets';
+}
+$('replaceSlot').onchange=labelSwap;
 function updateStudio(){
   const trends=historyMode();
   document.title=trends?'VGC Scout · Meta trends':'VGC Scout · Team builder';
@@ -115,6 +134,7 @@ function updateStudio(){
   if(core.length===6){
     $('replaceSlot').innerHTML='<option value="">Suggest sets for six</option>'+core.map(n=>'<option value="'+esc(n)+'">Replace '+esc(n)+'</option>').join('');
   }
+  labelSwap();
   if(trends)drawHistory();
   else analyze();
 }

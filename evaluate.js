@@ -14,8 +14,9 @@ function evaluate(events,cutoff){
     const roster=sheet.mons.map(m=>m[0]);
     for(const hidden of roster){
       const core=roster.filter(n=>n!==hidden);
+      const predict=model.rank(core);
       const ranks=candidates.filter(n=>!core.includes(n)).map(name=>({
-        name,model:model.predict(core,name),popularity:model.counts.get(name)
+        name,model:predict(name),popularity:model.counts.get(name)
       }));
       score.total++;
       for(const field of ['model','popularity']){

@@ -14,9 +14,23 @@ nav a:hover{color:var(--blue);background:#e5edfc}
 #aiBar{padding-bottom:14px}
 #aiBar select{background:#123bb3;border-color:#8aabff;color:white;min-height:40px;font-weight:600}
 #aiBar option{color:var(--ink);background:white}
-#aiBar+div{border-top:1px solid #ffffff44;padding-top:12px}
-#aiBar+div button.link{border:none;background:transparent;padding:3px 6px}
-#aiBar+div button.link:hover{text-decoration:underline}
+#swapLabel{display:block;color:white;margin:-3px 0 12px;overflow-wrap:anywhere}
+#swapLabel+div{border-top:1px solid #ffffff44;padding-top:12px}
+#swapLabel+div button.link{border:none;background:transparent;padding:3px 6px}
+#swapLabel+div button.link:hover{text-decoration:underline}
+.sampleControls{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin:0 0 17px}
+.sampleControls label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.sampleControls select{font-size:14px;padding:7px;min-width:0}
+#conflictInfo{margin-left:auto;font-size:13px}
+.trade{padding:12px;margin:12px 0;border-radius:10px;background:#eef5ff;font-size:14px}
+.trade div{margin:5px 0 0}.gain{color:#006953}
+@media(max-width:670px){
+  .sampleControls{display:grid;grid-template-columns:minmax(0,1fr) 73px;gap:7px}
+  .sampleControls label{display:grid;gap:4px;min-width:0;font-size:12px}
+  .sampleControls select{font-size:13px;width:100%}
+  #conflictInfo{margin:1px 0 0;grid-column:1/-1}
+  #aiBar .group #replaceSlot{flex-basis:100%;max-width:100%;order:-1}
+}
 #analysis,#history .panel{margin-bottom:20px}
 .analysisGrid,#shifts,.suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:38px}
 .analysisGrid>div+div{border-left:1px solid var(--line);padding-left:34px}

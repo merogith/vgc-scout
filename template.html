@@ -107,12 +107,18 @@ __SCOUT_DESIGN__
 <div class="group" id="filters"><select id="filter" aria-label="Tournament sample"><option value="all">All events</option><option value="bo3">Best-of-three only</option></select><button id="sources">Sources ↗</button></div>
 </header>
 <main>
+<div class="sampleControls">
+<label>Regulation <select id="confidence"><option value="clean">M-D · exclude conflicts</option><option value="all">M-D · include conflicts</option><option value="confirmed">M-D · API confirmed only</option><option value="conflict">Conflicting tags only</option></select></label>
+<label>Entrants <select id="size"><option value="16">16+</option><option value="24">24+</option><option value="64">64+</option></select></label>
+<small id="conflictInfo"></small></div>
+<section class="panel" id="emptyScope" hidden><h2>No tournaments match</h2><p id="emptyReason"></p><button id="resetScope">Reset filters</button></section>
 <section id="court">
 <svg viewBox="0 0 600 460" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="28" y="46" width="550" height="362" rx="72"/><circle cx="303" cy="227" r="115"/><circle cx="303" cy="227" r="85"/><path d="M303 46v362M28 227h550M137 46v362M469 46v362"/><circle cx="303" cy="227" r="26" stroke-width="6"/></svg>
 <div class="row"><div><h1>Build your six</h1><p>Choose a core to find partners from tournament teams.</p></div>
 <div class="group"><button class="link" id="import">Paste team</button><button class="mint" id="coach"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="11" height="12" rx="2"/><path d="M3 14H2V2h11v2"/></svg>ChatGPT brief</button></div></div>
 <div id="slots"></div>
 <div class="row" id="aiBar"><div class="group"><select id="strategy" aria-label="Team strategy"><option>Balanced</option><option>Defensive</option><option>Tailwind</option><option>Trick Room</option></select><select id="replaceSlot" aria-label="Pick to replace" hidden></select><button class="mint" id="generate">Build with AI</button><button class="link" id="undo" hidden>Undo</button></div><button class="link" id="export" hidden>View sets &amp; export</button></div>
+<small id="swapLabel" hidden aria-live="polite"></small>
 <div class="row"><span id="status" role="status"></span><div class="group"><button class="link" id="demo">Example core</button><button class="link" id="clear">Clear team</button></div></div>
 </section>
 <div class="row" id="historyHead" hidden><div><h1>Meta trends</h1><p>Compare tournament usage over time.</p></div><select id="period" aria-label="History range"><option value="0">Full history</option><option value="7">Latest 7 days</option><option value="14">Latest 14 days</option><option value="30">Latest 30 days</option></select></div>
@@ -141,7 +147,7 @@ __SCOUT_DESIGN__
 <footer>Independent VGC research tool. Data from <a href="https://play.limitlesstcg.com/" target="_blank" rel="noopener">Limitless Play</a>. Usage counts registrations, including repeat entrants. Partner frequencies describe submitted rosters. They do not measure battle performance or validate team legality.</footer>
 </main>
 <dialog id="sourceBox"><div class="row"><h2>Sample &amp; sources</h2><button class="close" aria-label="Close">×</button></div>
-<p id="stamp"></p><p>Public online events with published teams and at least 24 entrants since 2 December 2026. Each event either has the M-D format tag or mentions M-D in its title. Title matches are provisional. The daily collector checks the latest 250 VGC listings and retains earlier qualifying events. Coverage can be incomplete.</p>
+<p id="stamp"></p><p>Public online events with published teams and at least 16 entrants since 2 December 2026. Each event either has the M-D format tag or mentions M-D in its title. Title matches are provisional. By default we exclude titles with conflicting API tags. The daily collector checks the latest 250 listings, pages through older events and retains earlier qualifying events. Coverage can be incomplete.</p>
 <p>The recommender learns partner frequencies from the selected teams using smoothed naïve Bayes. It compares possible lineups for defensive coverage, support moves and the chosen strategy. It can combine sets from different players. Validate moves, items and Stat Points before use.</p>
 <p>Base types and matchups are derived from <a target="_blank" rel="noopener" href="https://github.com/smogon/pokemon-showdown/tree/master/data">Pokémon Showdown</a>. <a href="https://github.com/merogith/vgc-scout/blob/main/SHOWDOWN-LICENSE.txt" target="_blank" rel="noopener">MIT license</a></p>
 <div id="list"></div><p>Field usage counts distinct team entries with six named Pokémon. Top 8 counts entries with a recorded placing of 1–8. Decisive results require two known sheets and a winner. Matches where both sides have the selected core are excluded from its record. An event with mixed round types is excluded from the best-of-three filter.</p><p>Entries are weighted equally, so large events count more. Sheets do not establish lead pairs, the four brought, or stat spreads. This report works offline and never sends your roster to a server.</p></dialog>
@@ -173,13 +179,26 @@ for(const e of events) for(const t of e.sheets){
     if(E.species(name))aliases.set(letters(E.species(name)[0]),name);
   }
 }
-events.forEach((e,i)=>$('filter').add(new Option(shortDate(e.date)+' · '+e.name,String(i))));
-$('filter').options[0].text='All '+events.length+' tournaments';
-$('filter').options[1].disabled=!events.some(e=>e.mode==='BO3');
+function refreshOptions(){
+  const kind=$('confidence').value,minimum=Number($('size').value);
+  const sized=events.filter(e=>e.players>=minimum);
+  const conflicts=sized.filter(e=>E.regulation(e)==='conflict');
+  const pool=sized.filter(e=>kind==='all'||(kind==='clean'?E.regulation(e)!=='conflict':E.regulation(e)===kind));
+  const select=$('filter'),old=select.value;
+  select.length=2;
+  for(const e of pool)select.add(new Option(shortDate(e.date)+' · '+e.name,String(events.indexOf(e))));
+  select.options[0].text='All '+pool.length+' tournaments';
+  select.options[1].disabled=!pool.some(e=>e.mode==='BO3');
+  select.value=Array.from(select.options).some(o=>!o.disabled&&o.value===old)?old:'all';
+  select.disabled=!pool.length;
+  $('conflictInfo').textContent=conflicts.length+' conflicting tags · '+conflicts.reduce((s,e)=>s+e.sheets.length,0)+' teams '+(['clean','confirmed'].includes(kind)?'excluded':'in the pool');
+  $('emptyReason').textContent=kind==='confirmed'?'No event at this size has an M-D API tag. You can include title matches.':'Try a different entrant count or regulation filter.';
+  return pool;
+}
 const checked=new Date(data.checkedAt||data.capturedAt);
 $('fresh').textContent='Limitless last checked '+date(checked)+' at '+checked.toISOString().slice(11,16)+' UTC';
 $('stamp').textContent='Data last changed on '+date(data.capturedAt)+' UTC. Dates below are tournament start dates in UTC.';
-$('list').innerHTML=events.map(e=>'<div><a target="_blank" rel="noopener" href="'+url(e)+'">'+esc(e.name)+' ↗</a><small>'+date(e.date)+' · '+e.sheets.length+'/'+e.players+' sheets · '+esc(e.mode)+' · '+esc(e.platform)+'</small><small>API tag '+esc(e.rawFormat)+' · M-D from '+esc(e.basis)+'</small></div>').join('');
+$('list').innerHTML=events.map(e=>'<div><a target="_blank" rel="noopener" href="'+url(e)+'">'+esc(e.name)+' ↗</a><small>'+date(e.date)+' · '+e.sheets.length+'/'+e.players+' sheets · '+esc(e.mode)+' · '+esc(e.platform)+'</small><small>API tag '+esc(e.rawFormat)+' · '+(E.regulation(e)==='conflict'?'Conflicting title and API tag':'M-D from '+esc(e.basis))+'</small></div>').join('');
 const example=['Heatran','Rillaboom'].filter(n=>aliases.has(letters(n)));
 let core=example.slice(), page=0, selected, sheets, ranking, matching, partners, wins, losses, best, sampleId=0;
 const pageSize=10;
@@ -217,9 +236,17 @@ function showSample(){
   $('another').onclick=()=>{sampleId++;showSample();};
 }
 function redraw(){
-  const f=$('filter').value;
-  selected=f==='all'?events:f==='bo3'?events.filter(e=>e.mode==='BO3'):[events[Number(f)]];
-  if(currentFilter!==f){model=null;currentFilter=f;activeDay=-1;}
+  const pool=refreshOptions(),f=$('filter').value;
+  selected=f==='all'?pool:f==='bo3'?pool.filter(e=>e.mode==='BO3'):[events[Number(f)]];
+  const signature=[f,$('confidence').value,$('size').value].join('/');
+  if(currentFilter!==signature){model=null;currentFilter=signature;activeDay=-1;}
+  $('emptyScope').hidden=!!selected.length;
+  $('scope').hidden=!selected.length;
+  if(!selected.length){
+    chartDays=[];sheets=[];matching=[];model=null;
+    for(const id of ['court','teamView','history','historyHead'])$(id).hidden=true;
+    return;
+  }
   sheets=selected.flatMap(e=>e.sheets);
   ranking=count(sheets);
   const has=t=>core.every(n=>t.names.includes(n));
@@ -254,11 +281,13 @@ document.addEventListener('click',ev=>{
   if(b.classList.contains('close'))b.closest('dialog').close();
   if(b.dataset.empty){$('search').focus();$('search').select();return;}
   const n=b.dataset.pick;if(!n)return;
+  historyState={names:core.slice(),sets:new Map(chosenSets),origin:setOrigin};
   if(core.includes(n)){core=core.filter(x=>x!==n);chosenSets.delete(n);}
   else if(core.length<6)core.push(n);
   redraw();
 });
-$('filter').onchange=()=>{page=0;redraw();};
+$('resetScope').onclick=()=>{$('confidence').value='clean';$('size').value='16';$('filter').value='all';redraw();};
+$('confidence').onchange=$('size').onchange=$('filter').onchange=()=>{page=0;redraw();};
 $('clear').onclick=()=>{applyRoster([],[],'');};
 $('demo').onclick=()=>{applyRoster(example,[],'');};
 $('search').oninput=()=>{page=0;showTable();};

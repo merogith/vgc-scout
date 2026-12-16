@@ -38,7 +38,7 @@ def request_json(endpoint):
 
 
 def candidate(e):
-    return (e.get("game") == "VGC" and e.get("players", 0) >= 24
+    return (e.get("game") == "VGC" and e.get("players", 0) >= 16
             and e.get("date","") >= "2026-12-02"
             and "no restrictions" not in e["name"].casefold()
             and (e.get("format") == "M-D" or TITLE.search(e["name"]) is not None)
@@ -78,28 +78,55 @@ def entry(d, standings, pairings):
             "sheets": sheets, "matches": matches, "pairingRows": len(pairings)}
 
 
-def collect(fetch=request_json, previous=(), limit=12, recheck=0):
-    """Keep earlier snapshots, filling missing events first within our request budget."""
+def collect(fetch=request_json, previous=(), limit=12, recheck=0, pending=(), start_page=2):
+    """Fetch recent events, cycle through older pages and rotate deferred IDs."""
     events = {e["id"]: e for e in previous}
     catalog = fetch("tournaments?game=VGC&limit=250")
     if not isinstance(catalog, list) or not catalog:
         raise RuntimeError("Empty tournament catalog. Keep the last snapshot.")
+    next_page = 2
+    if len(catalog) == 250 and min(e["date"] for e in catalog) >= "2026-12-02":
+        for page in range(max(2,start_page),max(2,start_page)+3):
+            older = fetch(f"tournaments?game=VGC&limit=250&page={page}")
+            if not isinstance(older,list):
+                raise RuntimeError("Invalid history page")
+            catalog.extend(older)
+            if len(older)<250 or min(e["date"] for e in older)<"2026-12-02":
+                break
+        else:
+            next_page=page+1
     eligible = {e["id"]: e for e in catalog if candidate(e)}
     by_date = sorted(eligible.values(), key=lambda e: e["date"], reverse=True)
-    missing = [e for e in by_date if e["id"] not in events]
-    latest = [e for e in by_date if e["id"] in events][:recheck]
-    for e in (missing + latest)[:limit]:
-        base = "tournaments/" + e["id"] + "/"
+    latest = [e["id"] for e in by_date if e["id"] in events][:recheck]
+    backlog = list(dict.fromkeys(i for i in pending if re.fullmatch("[0-9a-f]{24}",i) and i not in events))
+    new = [e["id"] for e in by_date if e["id"] not in events and e["id"] not in backlog]
+    # Reserve room for new arrivals and advance past rejected details on every run.
+    queue = new[:4] + backlog + new[4:]
+    checked, retry = set(), []
+    budget = 3*limit
+    for eid in latest + queue:
+        if budget < 3 or len(checked)>=limit:
+            break
+        base = "tournaments/" + eid + "/"
         d = fetch(base + "details")
-        if (d["id"] != e["id"] or not candidate(d) or not d.get("decklists")
+        budget -= 1
+        if (d["id"] != eid or not candidate(d) or not d.get("decklists")
                 or not d.get("isPublic") or not d.get("isOnline")):
+            if eid not in events:
+                retry.append(eid)
             continue
         event = entry(d, fetch(base + "standings"), fetch(base + "pairings"))
+        budget -= 2
+        checked.add(eid)
         if event["sheets"]:
             events[event["id"]] = event
+        elif eid not in events:
+            retry.append(eid)
     if not events:
         raise RuntimeError("No matching events. Review format filters before replacing the snapshot.")
-    return {"version": 1, "events": sorted(events.values(),key=lambda e:(e["date"],e["id"]),reverse=True)}
+    deferred = [i for i in queue if i not in events and i not in retry]+retry
+    return {"version": 1, "pending": deferred, "nextPage": next_page,
+            "events": sorted(events.values(),key=lambda e:(e["date"],e["id"]),reverse=True)}
 
 
 def encode(data):
@@ -125,7 +152,9 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "site" / "index.html")
     args = parser.parse_args()
     saved = json.loads(SNAPSHOT.read_bytes()) if SNAPSHOT.exists() else None
-    data = collect(previous=(saved or {}).get("events", []), recheck=2) if args.refresh else saved
+    data = collect(previous=(saved or {}).get("events", []), recheck=2,
+                   pending=(saved or {}).get("pending", []),
+                   start_page=(saved or {}).get("nextPage", 2)) if args.refresh else saved
     if not data:
         sys.exit("Run python scout.py --refresh to create a snapshot.")
     if args.refresh:

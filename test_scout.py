@@ -71,7 +71,7 @@ class TestScout(unittest.TestCase):
         self.assertFalse(candidate(dict(e, name="No restrictions M-D")))
         self.assertFalse(candidate(dict(e, date="2026-11-25T00:00:00Z")))
         self.assertTrue(candidate(dict(e, players=24)))
-        self.assertFalse(candidate(dict(e, players=23)))
+        self.assertFalse(candidate(dict(e, players=15)))
         self.assertFalse(candidate(dict(e, game="PTCG")))
         self.assertTrue(candidate(dict(e, name="Cup", format="M-D")))
 

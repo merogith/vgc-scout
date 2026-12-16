@@ -28,6 +28,8 @@ function loadOpponent(){
   $('rivalOrigin').innerHTML='One submitted set of six · <a target="_blank" rel="noopener" href="'+url(p.s.event)+'">'+esc(shortDate(p.s.event.date))+' standings ↗</a>';
 }
 function loadOwn(){
+  lab.customOwn=false;
+  lab.example=false;
   const locked=core.map(n=>chosenSets.get(n)).filter(Boolean);
   if(locked.length===6){
     lab.mine=locked;$('ownOrigin').textContent='Your six and their current sets from the builder.';
@@ -38,16 +40,20 @@ function loadOwn(){
     lab.mine=b.sets;
     $('ownOrigin').textContent=core.length+' builder picks kept · '+(6-locked.length)+' suggested sets for this test.';
   }else{
+    lab.example=true;
     lab.mine=sheets[0].mons;
     $('ownOrigin').textContent='Example sheet. Your current picks could not be completed with this filter.';
   }
 }
 function enterLab(){
-  const signature=JSON.stringify([currentFilter,core,[...chosenSets.values()],$('strategy').value]);
+  const builder=JSON.stringify([core,[...chosenSets.values()],$('strategy').value]);
+  const signature=JSON.stringify([currentFilter,builder]);
   if(lab.signature===signature&&lab.report)return;
   const saved=lab.customRival?lab.theirs:null;
+  if(!lab.customOwn||lab.builder!==builder)loadOwn();
+  lab.builder=builder;
   lab.signature=signature;
-  loadOwn();tournamentOpponents();
+  tournamentOpponents();
   if(saved){
     lab.theirs=saved;$('opponent').selectedIndex=-1;
     $('rivalOrigin').textContent='Pasted opponent · previous sets kept.';
@@ -153,9 +159,11 @@ $('labApply').onclick=()=>{
   try{
     const edited=M.parse($('labPaste').value,fit());
     lab[lab.editing]=edited;
+    if(lab.editing==='mine'){lab.customOwn=true;lab.example=false;}
     if(lab.editing==='theirs'){lab.customRival=true;$('opponent').selectedIndex=-1;}
     $(lab.editing==='mine'?'ownOrigin':'rivalOrigin').textContent='Pasted roster · missing moves filled from the selected sample.';
     $('labModal').close();refreshLab();
+    if(location.hash==='#battles')enterBattle();
   }catch(e){$('labError').textContent=e.message;}
 };
 $('simulate').onclick=()=>{

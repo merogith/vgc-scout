@@ -99,12 +99,13 @@ textarea{width:100%;resize:vertical;height:230px;padding:10px;font:14px/1.6 var(
 @media(max-width:550px){body{font-size:14px}header{padding:14px 0}#court{padding:17px}#slots{grid-template-columns:repeat(2,1fr);gap:7px;margin:16px 0}.slot{font-size:14px;min-height:44px}.row{gap:9px;flex-wrap:wrap}section.panel{padding:18px 15px}#scope{padding:12px 0}#search{width:135px}.partner{gap:7px;grid-template-columns:minmax(0,1.5fr) minmax(24px,1fr) 27px 48px 32px}.group{gap:6px}th,td{font-size:13px;padding:9px 3px}td .rank{width:21px}td.meter{width:22%}#court .mint{padding:8px 10px}#status{width:100%}#layout{gap:13px}h2{font-size:21px}button{padding:8px 10px}select{font-size:13px}#filters{width:100%;justify-content:space-between}#filter{width:calc(100% - 104px)}}
 __SCOUT_DESIGN__
 __SCOUT_LABCSS__
+__SCOUT_BATTLECSS__
 </style>
 </head>
 <body>
 <header>
 <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#1946ca"/><path d="M6 11h7l8 13-4 6zm12 0h6l4 6-4 6z" fill="#fff"/><path d="M27 11h7L22 30h-7z" fill="#a2f5da"/></svg>VGC Scout</div>
-<nav><a href="#builder" id="teamLink">Team builder</a><a href="#trends" id="trendsLink"><svg width="19" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 14 7 7l4 4 7-9m-6 0h6v6" stroke="currentColor" fill="none" stroke-width="2"/></svg>Meta trends</a><a href="#matchups" id="labLink">Matchups</a></nav>
+<nav><a href="#builder" id="teamLink">Team builder</a><a href="#trends" id="trendsLink"><svg width="19" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 14 7 7l4 4 7-9m-6 0h6v6" stroke="currentColor" fill="none" stroke-width="2"/></svg>Meta trends</a><a href="#matchups" id="labLink">Matchups</a><a href="#battles" id="battleLink">Battle tests</a></nav>
 <div class="group" id="filters"><select id="filter" aria-label="Tournament sample"><option value="all">All events</option><option value="bo3">Best-of-three only</option></select><button id="sources">Sources ↗</button></div>
 </header>
 <main>
@@ -120,11 +121,12 @@ __SCOUT_LABCSS__
 <div id="slots"></div>
 <div class="row" id="aiBar"><div class="group"><select id="strategy" aria-label="Team strategy"><option>Balanced</option><option>Defensive</option><option>Tailwind</option><option>Trick Room</option></select><select id="replaceSlot" aria-label="Pick to replace" hidden></select><button class="mint" id="generate">Build with AI</button><button class="link" id="undo" hidden>Undo</button></div><button class="link" id="export" hidden>View sets &amp; export</button></div>
 <small id="swapLabel" hidden aria-live="polite"></small>
-<div class="row"><span id="status" role="status"></span><div class="group"><button class="link" id="demo">Example core</button><button class="link" id="clear">Clear team</button></div></div>
+<div class="row"><span id="status" role="status"></span><div class="group"><button class="link" id="demo">Example core</button><button class="link" id="clear">Clear team</button><button class="mint" id="testTeam">Test against Limitless</button></div></div>
 </section>
 <div class="row" id="historyHead" hidden><div><h1>Meta trends</h1><p>Compare tournament usage over time.</p></div><select id="period" aria-label="History range"><option value="0">Full history</option><option value="7">Latest 7 days</option><option value="14">Latest 14 days</option><option value="30">Latest 30 days</option></select></div>
 <div class="row" id="scope"><div><span id="tally"></span><br><small id="fresh"></small></div><button class="simple" id="how">How the sample was selected</button></div>
 __SCOUT_LABHTML__
+__SCOUT_BATTLEHTML__
 <div id="history" hidden>
 <section class="panel"><div class="row"><h2>Daily usage</h2><div id="compare" class="group"></div></div>
 <p class="sub" id="chartNote"></p><div id="plot"></div>
@@ -153,7 +155,7 @@ __SCOUT_LABHTML__
 <p>The recommender learns partner frequencies from the selected teams using smoothed naïve Bayes. It compares possible lineups for defensive coverage, support moves and the chosen strategy. It can combine sets from different players. Validate moves, items and Stat Points before use.</p>
 <p>Base stats, types and move attributes are derived from <a target="_blank" rel="noopener" href="https://github.com/smogon/pokemon-showdown/tree/master/data">Pokémon Showdown</a>. <a href="https://github.com/merogith/vgc-scout/blob/main/SHOWDOWN-LICENSE.txt" target="_blank" rel="noopener">MIT license</a></p>
 <div id="list"></div><p>Field usage counts distinct team entries with six named Pokémon. Top 8 counts entries with a recorded placing of 1–8. Decisive results require two known sheets and a winner. Matches where both sides have the selected core are excluded from its record. An event with mixed round types is excluded from the best-of-three filter.</p><p>Entries are weighted equally, so large events count more. Sheets do not establish lead pairs, the four brought, or stat spreads. This report works offline and never sends your roster to a server.</p></dialog>
-<dialog id="importBox"><div class="row"><h2>Paste team</h2><button class="close" aria-label="Close">×</button></div><p>Paste a Showdown team with blank lines between sets, or type up to six names separated by commas. This builder imports species in the snapshot. Moves, spreads and items are ignored here. Use Matchups to test custom moves.</p><textarea id="paste" aria-label="Team text" placeholder="Heatran, Rillaboom"></textarea><div id="error" role="alert"></div><button class="primary" id="apply">Use these Pokémon</button></dialog>
+<dialog id="importBox"><div class="row"><h2>Paste team</h2><button class="close" aria-label="Close">×</button></div><p>Paste six Showdown sets separated by blank lines to keep moves, items, abilities and natures. Missing movesets use tournament examples. Stat spreads are ignored. For a partial team, paste up to six names from the sample, separated by commas. Partial imports keep species only.</p><textarea id="paste" aria-label="Team text" placeholder="Heatran, Rillaboom"></textarea><div id="error" role="alert"></div><button class="primary" id="apply">Use these Pokémon</button></dialog>
 <dialog id="promptBox"><div class="row"><h2>ChatGPT brief</h2><button class="close" aria-label="Close">×</button></div><p>Copy this into ChatGPT. Add your own moves and stat points for a more specific review. The report makes no AI calls.</p><textarea id="brief" aria-label="Coaching brief"></textarea><div id="feedback" role="status"></div><button class="primary" id="copy">Copy brief</button></dialog>
 <dialog id="buildBox"><div class="row"><h2>AI team builder</h2><button class="close" aria-label="Close">×</button></div><div id="buildResult"></div></dialog>
 <dialog id="exportBox"><div class="row"><h2>Team sets</h2><button class="close" aria-label="Close">×</button></div><p>Showdown text with recorded moves, items, abilities and natures. Review legality and add your Stat Points.</p><textarea id="setText" aria-label="Team export" readonly></textarea><div class="group"><button class="primary" id="copySet">Copy team</button><span id="setInfo" role="status"></span></div></dialog>
@@ -161,6 +163,7 @@ __SCOUT_LABHTML__
 <script>
 __SCOUT_ENGINE__
 __SCOUT_MATCH__
+__SCOUT_SERIES__
 const E=createEngine(__SCOUT_TYPES__);
 </script>
 <script id="data" type="application/json">__SCOUT_DATA__</script>
@@ -247,7 +250,8 @@ function redraw(){
   $('scope').hidden=!selected.length;
   if(!selected.length){
     chartDays=[];sheets=[];matching=[];model=null;
-    for(const id of ['court','teamView','history','historyHead','labPane'])$(id).hidden=true;
+    for(const id of ['court','teamView','history','historyHead','labPane','battlePane'])$(id).hidden=true;
+    clearBattle();
     return;
   }
   sheets=selected.flatMap(e=>e.sheets);
@@ -300,6 +304,13 @@ $('import').onclick=()=>{$('error').textContent='';$('importBox').showModal();};
 $('apply').onclick=()=>{
   const text=$('paste').value.trim().replace(/\r/g,'').replace(/^===.*===\s*/,'');
   const chunks=text.includes('@')||/\n\s*\n|\n- /.test(text)?text.split(/\n\s*\n/):text.split(/[,\n]+/);
+  if(chunks.length===6&&/^\s*-\s+/m.test(text)){
+    try{
+      const sets=M.parse(text,fit());
+      $('importBox').close();applyRoster(sets.map(m=>m[0]),sets,'Pasted team');
+    }catch(e){$('error').textContent=e.message;}
+    return;
+  }
   const names=chunks.map(c=>c.trim().split('\n')[0].split('@')[0].trim().replace(/\s+\([MF]\)$/i,'').replace(/^.*\(([^)]+)\)$/,'$1').trim()).filter(Boolean);
   const unknown=names.filter(s=>!aliases.has(letters(s)));
   const found=names.map(s=>aliases.get(letters(s)));
@@ -335,6 +346,7 @@ $('copy').onclick=async()=>{
 __SCOUT_STUDIO__
 __SCOUT_CHART__
 __SCOUT_LABJS__
+__SCOUT_BATTLEJS__
 redraw();
 </script>
 </body></html>

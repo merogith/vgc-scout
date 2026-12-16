@@ -1,0 +1,38 @@
+<div id="battlePane" hidden>
+  <div class="row labTitle">
+    <div><h1>Battle tests</h1><p>Simulate doubles matchups against top Limitless teams and test one change at a time.</p></div>
+    <a href="#matchups">Test a single matchup</a>
+  </div>
+  <div class="battleSetup">
+    <section class="battleTeam">
+      <div class="row"><h2>Your six</h2><div class="group"><button id="battleBuilder">Use builder team</button><button id="battlePaste">Paste six</button></div></div>
+      <p id="battleOrigin"></p>
+      <div id="battleOwn"></div>
+      <div class="group"><button id="keepBattle">Send to builder</button><button id="undoBattle" hidden>Undo change</button></div>
+    </section>
+    <section class="panel battleConfig">
+      <h2>Opponent pool</h2>
+      <label>Limitless results<select id="battlePool"><option value="winners">Winners of the largest events</option><option value="top8">Most frequent Top 8 teams</option></select></label>
+      <div class="battleParams">
+        <label>Teams<select id="battleLimit"><option value="5">Up to 5</option><option value="10" selected>Up to 10</option><option value="20">Up to 20</option></select></label>
+        <label>Trials per team<select id="battleCount"><option value="50">50</option><option value="100" selected>100</option><option value="250">250</option></select></label>
+      </div>
+      <button id="runBattle">Run battle tests</button><button id="stopBattle" hidden>Stop test</button>
+      <p id="battleProgress" role="status"></p>
+    </section>
+  </div>
+  <details id="battleNotes"><summary>Simulation limits and how the AI tests changes</summary>
+    <p>Each distinct six gets equal weight. Winners rank by event size. The Top 8 pool ranks by appearances, then best finish. Ties favor larger, more recent events. Each opponent uses one submitted sheet. Your tournament and regulation filters apply.</p>
+    <p>Both sides choose a four and two leads against the other six. A simplified model plays up to 12 turns. Unfinished runs count as draws. See Matchups for a turn log and omitted moves. Actual tournament leads and turns are unknown.</p>
+    <p>The local AI learns partner and set frequencies from your filtered sample. It tries up to two replacements and a different moveset per slot, screening each in 16 trials per opponent on a separate seed. The top three repeat your full test with new plans on both sides. Only changes that increase the total wins appear. Small differences can be noise. The same field is used for selection and comparison.</p>
+  </details>
+  <p class="battleCaution">These practice estimates omit Mega Evolution, switching, abilities, item effects, weather, Stat Points and some moves. They can’t predict tournament wins. Check legality separately.</p>
+  <div id="battleScore" aria-live="polite"></div>
+  <div class="battleBody">
+    <section class="panel battleField"><div class="row"><h2 id="battleHeading">The field</h2><small id="fieldSize"></small></div>
+      <p id="battleHint" class="sub"></p>
+      <div id="battleList"></div>
+    </section>
+    <section class="panel advicePanel" id="advicePanel" hidden><h2>AI suggestions</h2><div id="battleCoach"></div></section>
+  </div>
+</div>

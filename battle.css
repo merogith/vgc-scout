@@ -1,0 +1,75 @@
+#battlePane{overflow-wrap:anywhere}
+.battleSetup,.battleBody,.seriesScore{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
+.battleTeam{border-radius:15px;background:#1946ca;color:white;padding:22px 25px;min-width:0}
+.battleTeam p,.battleTeam summary{color:#e1ebff;font-size:14px;margin-top:8px}
+.battleTeam button{background:transparent;color:white;border:1px solid #90abfa;font-size:13px;padding:8px 11px}
+.battleTeam #battlePaste,.battleTeam #undoBattle{color:var(--ink);background:var(--mint);border-color:transparent}
+.battleTeam .roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;counter-reset:slot;margin:16px 0 12px}
+.battleTeam .roster span{background:#fff;color:var(--ink);font:700 16px/1.2 var(--display);min-height:53px;padding:10px}
+.battleTeam .roster span:before{counter-increment:slot;content:counter(slot);color:#5574b1;font:600 12px var(--body);margin-right:10px}
+.battleTeam details{margin:0 0 16px}
+.battleTeam details p{line-height:1.55}
+.battleTeam .group{gap:7px}
+.battleConfig label{font-size:13px;display:block;margin:10px 0;color:var(--muted)}
+.battleConfig select{width:100%;display:block;margin-top:3px;color:var(--ink)}
+.battleParams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.battleParams label{margin:0 0 14px}
+#runBattle,#stopBattle,.change button[data-change]{background:var(--blue);color:white;border-color:transparent;width:100%;min-height:42px}
+#runBattle:hover,.change button[data-change]:hover{background:#0e339d}
+#stopBattle{background:var(--ink)}
+#battleProgress{font-size:13px;margin:9px 0 0;text-align:center}
+.battleCaution,#battleNotes p{font-size:13px;max-width:95ch;margin:5px 0}
+.battleCaution{margin-bottom:18px;max-width:none}
+.battleBody{align-items:start}
+.battleBody:has(#advicePanel[hidden]){display:block}
+.battleBody:has(#advicePanel[hidden]) #battleList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+#battlePane .advicePanel{border-top:4px solid #00786b}
+.seriesScore{background:var(--ink);color:white;grid-template-columns:1fr 1.25fr;align-items:center;padding:22px 26px;margin:18px 0;border-radius:14px}
+.seriesScore p{color:#d5e0ff;font-size:14px;margin-top:6px}
+.seriesScore .outcomes{margin:7px 0 0;height:12px}
+.seriesScore .scoreline strong:first-child{color:#afcaff}
+.seriesScore .outcomes span:first-child{background:#6e97ff}
+.seriesScore .scoreline strong:last-child{color:var(--mint)}
+.seriesScore .outcomes span:last-child{background:#50c4ae}
+.fieldEntry{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;padding:15px 0;border-top:1px solid var(--line);font-size:14px}
+.fieldEntry:last-child,.change:last-child{padding-bottom:0}
+.placing{background:#e5edfc;color:#1946ca;font:700 16px var(--display);border-radius:50%;height:38px;display:grid;place-items:center}
+.fieldEntry a{font-weight:600;display:inline-block;margin:2px 0 6px}
+.fieldNames{line-height:1.55}
+.fieldEntry details,.change details{margin:8px 0}
+.fieldEntry p,.change p{font-size:14px;margin:6px 0}
+.fieldResult{display:flex;align-items:center;margin-top:12px;gap:20px}
+.fieldResult>div{flex:1}
+.fieldResult strong{color:var(--blue);margin-right:9px;font-size:17px}
+.fieldResult button,.change button{font-size:13px}
+.fieldResult .outcomes{height:6px;margin:5px 0}
+.change{padding:18px 0;border-top:1px solid var(--line)}
+.change h3{line-height:1.3}
+.gain{font-weight:700;color:#006457;margin:6px 0}
+.change button,.useRow{margin-top:12px}
+.useRow,.deltaRow{display:grid;gap:12px;grid-template-columns:1.1fr 1fr auto;font-size:14px;align-items:center}
+.deltaRow{grid-template-columns:1fr auto;font-size:13px;padding:5px 0}
+.noGain{padding:10px 0 16px;font-size:14px}
+@media(max-width:1160px){header{flex-wrap:wrap;gap:10px}nav{margin-left:0}nav a{font-size:14px;padding:9px 8px}}
+@media(max-width:940px){
+  .battleSetup{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+  .battleTeam .roster{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .battleBody{grid-template-columns:minmax(0,1fr)}
+  .battleBody:has(#advicePanel[hidden]) #battleList{display:block}
+  #advicePanel{grid-row:1}
+}
+@media(max-width:780px){
+  .battleSetup,.seriesScore{grid-template-columns:minmax(0,1fr);gap:12px}
+  .battleTeam,.seriesScore{padding:17px}
+  .battleTeam .roster span{font-size:14px;min-height:45px;padding:7px}
+  .battleTeam .roster span:before{margin-right:6px}
+  .battleTeam button{font-size:13px;padding:7px 9px}
+}
+@media(max-width:520px){
+  nav{display:grid;grid-template-columns:1fr 1fr;gap:2px}nav a{justify-content:center;padding:8px 0;font-size:14px}nav a svg{display:none}
+  .fieldEntry{grid-template-columns:29px minmax(0,1fr);gap:9px}
+  .placing{height:29px;font-size:14px}
+  .fieldResult{display:block}
+  .fieldResult button{margin-top:9px}
+  .seriesScore .scoreline{font-size:13px}
+}

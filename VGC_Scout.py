@@ -15,6 +15,8 @@ started_at = time.monotonic()
 from pathlib import Path
 from lakehouse_rows import SCHEMA, event_rows
 from model55 import train
+from model6 import train_release
+from hashlib import sha256
 
 dbutils.widgets.dropdown("save_delta", "yes", ["yes", "no"])
 snapshot = json.loads((Path.cwd() / "snapshot" / "events.json").read_bytes())
@@ -201,6 +203,32 @@ if dbutils.widgets.get("save_delta") == "yes":
     if verified!=len(coeff):
         raise ValueError("Stored forecast coefficients differ from training output")
     result["forecast"]=forecast
+    replay_source=json.loads((Path.cwd() / "snapshot" / "turns6.json").read_bytes())
+    context=train_release(snapshot,replay_source)
+    payload=json.dumps(context,separators=(",",":"),sort_keys=True,allow_nan=False)
+    fingerprint=sha256(payload.encode()).hexdigest()
+    latest=context["models"][-1]
+    if latest["pairs"]!=forecast["models"][-1]["pairs"]:
+        raise ValueError("Phase 6 and Phase 5.5 scopes differ")
+    spark.createDataFrame([(fingerprint,latest["through"],latest["pairs"],
+                            context["actions"]["games"],context["actions"]["tested"],payload)],
+        schema="digest STRING, trained_through STRING, training_pairs BIGINT, training_games INT, heldout_actions INT, payload STRING"
+    ).createOrReplaceTempView("scout_context")
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS vgc_scout.context_models_v1 USING DELTA
+        AS SELECT *, current_timestamp() AS recorded_at FROM scout_context WHERE false
+    """)
+    spark.sql("""
+        MERGE INTO vgc_scout.context_models_v1 AS t USING scout_context AS s
+          ON t.digest=s.digest
+          WHEN NOT MATCHED THEN INSERT
+          (digest,trained_through,training_pairs,training_games,heldout_actions,payload,recorded_at)
+          VALUES (s.digest,s.trained_through,s.training_pairs,s.training_games,s.heldout_actions,s.payload,current_timestamp())
+    """)
+    if spark.sql("""SELECT count(*) AS n FROM scout_context s JOIN vgc_scout.context_models_v1 t
+                    ON s.digest=t.digest AND s.payload=t.payload""").first()["n"]!=1:
+        raise ValueError("Phase 6 Delta verification failed")
+    result["context"]=context
     billing=measure(spark)
     elapsed=round(time.monotonic()-started_at,2)
     measured=[(result["checked_at"], result["events"], result["teams"], result["decided_sets"],

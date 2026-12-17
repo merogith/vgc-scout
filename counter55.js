@@ -1,0 +1,62 @@
+'use strict';
+// Same feature order and shrinkage as model55.py. Historical rows come from
+// the offline snapshot. Names or pastes entered by the user never leave the tab.
+function createCounters(E){
+  const prior=[85,55,45,80,16,40,12,8,85];
+  const board=mons=>{
+    const members=mons.map(([name,item,ability,nature,moves])=>[E.key(name),E.key(item),E.key(ability),E.key(nature),...moves.map(E.key).sort()])
+      .sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+    const species=members.map(m=>m[0]),sets=members.map(m=>m.join('/'));
+    return [species,members.map(m=>m[0]+'@'+m[1]),members.map(m=>m[0]+'~'+m[3]),
+      members.flatMap(m=>m.slice(4).map(x=>m[0]+'/'+x)),sets,
+      species.flatMap((s,i)=>species.slice(i+1).map(t=>s+'+'+t)),[species.join('|')],[sets.join('|')]];
+  };
+  function features(events){
+    const history=prior.map(()=>new Map());
+    const learn=(i,key,sign)=>{
+      let cell=history[i].get(key);
+      if(!cell){cell=[0,0];history[i].set(key,cell);}
+      cell[0]+=sign;cell[1]++;
+    };
+    function observe(a,b,sign){
+      a.forEach((g,i)=>g.forEach(k=>learn(i,k,sign)));
+      for(const x of a[0])for(const y of b[0])if(x!==y)learn(8,x+'>'+y,sign);
+    }
+    for(const e of events){
+      const teams=e.sheets.map(s=>board(s.mons));
+      for(const [w,l] of e.matches){
+        observe(teams[w],teams[l],1);
+        observe(teams[l],teams[w],-1);
+      }
+    }
+    function value(i,k){
+      const c=history[i].get(k);
+      return c?c[0]/(prior[i]+c[1]):0;
+    }
+    return (one,two)=>{
+      const a=board(one),b=board(two);
+      const scores=team=>team.map((g,i)=>g.reduce((s,k)=>s+value(i,k),0));
+      const other=scores(b),diff=scores(a).map((v,i)=>v-other[i]);
+      let counter=0;
+      for(const x of a[0])for(const y of b[0])if(x!==y)counter+=value(8,x+'>'+y);
+      return diff.concat(counter);
+    };
+  }
+  function model(selected,before,trained,base){
+    const past=selected.filter(e=>e.date.slice(0,10)<before&&E.regulation(e)!=='conflict');
+    const latest=past.reduce((s,e)=>e.date.slice(0,10)>s?e.date.slice(0,10):s,'');
+    const fit=trained.models.find(m=>m.through===latest&&m.pairs===base.count);
+    // Filtered subsets retain a locally trained model. The first few days
+    // have too little history to estimate the counter coefficients reliably.
+    if(!fit||base.count<500||fit.weights.length!==prior.length)return base;
+    const transform=features(past);
+    function predict(a,b){
+      const z=transform(a,b).reduce((s,x,i)=>s+x*fit.weights[i],0);
+      const p=1/(1+Math.exp(-Math.max(-12,Math.min(12,z))));
+      return .5*p+.5*base.predict(a,b);
+    }
+    return {...base,predict,through:fit.through,databricks:fit.databricks,counters:true};
+  }
+  return {features,model};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=createCounters;

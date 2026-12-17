@@ -14,6 +14,7 @@ from monitor import measure
 started_at = time.monotonic()
 from pathlib import Path
 from lakehouse_rows import SCHEMA, event_rows
+from model55 import train
 
 dbutils.widgets.dropdown("save_delta", "yes", ["yes", "no"])
 snapshot = json.loads((Path.cwd() / "snapshot" / "events.json").read_bytes())
@@ -168,6 +169,38 @@ if dbutils.widgets.get("save_delta") == "yes":
     if history["slots"] != 6 * stored or history["daily_rows"] != history["days"] * history["forms"]:
         raise ValueError("Incomplete daily usage history")
     result.update(slots=picks, history=history, checked_at=snapshot.get("checkedAt", snapshot["capturedAt"]))
+    # Each row is fit after an entire UTC day. The evaluation columns use
+    # the previous day's model, never any result from the evaluated day.
+    forecast=train(snapshot)
+    if not forecast["models"]:
+        raise ValueError("No compatible model days")
+    coeff=[(m["digest"],m["through"],m["pairs"],m["weights"],m["tested"],
+            float(m["credit"]),float(m["squared"])) for m in forecast["models"]]
+    spark.createDataFrame(coeff,schema="""
+        digest STRING, trained_through STRING, training_pairs BIGINT,
+        weights ARRAY<DOUBLE>, evaluation_pairs BIGINT, correct_credit DOUBLE,
+        squared_error DOUBLE
+    """).createOrReplaceTempView("scout_forecasts")
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS vgc_scout.forecast_models_v1 USING DELTA
+        AS SELECT *, current_timestamp() AS recorded_at FROM scout_forecasts WHERE false
+    """)
+    spark.sql("""
+        MERGE INTO vgc_scout.forecast_models_v1 AS t USING scout_forecasts AS s
+        ON t.digest=s.digest
+        WHEN NOT MATCHED THEN INSERT
+        (digest,trained_through,training_pairs,weights,evaluation_pairs,correct_credit,squared_error,recorded_at)
+        VALUES (s.digest,s.trained_through,s.training_pairs,s.weights,s.evaluation_pairs,
+                s.correct_credit,s.squared_error,current_timestamp())
+    """)
+    verified=spark.sql("""
+        SELECT count(*) AS n FROM scout_forecasts s
+        JOIN vgc_scout.forecast_models_v1 t
+          ON t.digest=s.digest AND t.weights=s.weights AND t.training_pairs=s.training_pairs
+    """).first()["n"]
+    if verified!=len(coeff):
+        raise ValueError("Stored forecast coefficients differ from training output")
+    result["forecast"]=forecast
     billing=measure(spark)
     elapsed=round(time.monotonic()-started_at,2)
     measured=[(result["checked_at"], result["events"], result["teams"], result["decided_sets"],

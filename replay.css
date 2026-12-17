@@ -1,4 +1,17 @@
 nav{flex-wrap:wrap}
+.forecastGuide{margin-top:16px;font-size:13px;color:var(--muted)}
+.forecastGuide p{margin-top:5px}
+.moveCall{margin-top:10px;padding:10px 12px;border-left:3px solid #7698ed;background:#f3f6fd;border-radius:0 8px 8px 0}
+.predLine{display:grid;grid-template-columns:1fr 25px 1fr;gap:8px;align-items:baseline;font-size:14px;overflow-wrap:anywhere}
+.predLine>span{display:flex;gap:3px 8px;flex-wrap:wrap;justify-content:space-between}
+.predLine .arrow65{color:var(--muted);justify-content:center}
+.predLine b{color:#1745bd;font-variant-numeric:tabular-nums}
+.predHead{color:var(--muted);font-size:12px;margin-bottom:3px}
+#turnReview .moveCall details,.moveCall details{font-size:13px;padding-top:5px}
+#turnReview .moveCall summary,.moveCall summary{font-weight:500;cursor:pointer;color:var(--blue)}
+.moveCall details[open] .predLine{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.thinSample{margin-top:8px;font-size:13px}
+@media(max-width:540px){.predLine{grid-template-columns:1fr 15px 1fr;gap:5px}.predLine>span{flex-direction:column}.predLine .arrow65{align-self:center}.forecastGuide{margin-top:12px}}
 @media(min-width:781px) and (max-width:1220px){header{flex-wrap:wrap}nav{margin-left:0}}
 @media(max-width:540px){
   nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}

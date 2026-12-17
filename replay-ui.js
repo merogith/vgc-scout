@@ -1,20 +1,48 @@
 'use strict';
 const review={game:null,step:0,revealed:false,source:'',request:0};
 const replayPct=v=>v>0&&v<.005?'&lt;1%':v<1&&v>.995?'&gt;99%':Math.round(v*100)+'%';
-function actionRow(mon,n){
-  const model=data.context6.actions;
+const Policy=createPolicy65(E,reference6,__SCOUT_MOVEINFO__);
+const policyData=data.policy65, decisionModel=policyData.policy;
+function turnForecast(turn,slot,set){
+  const c=Policy.context(turn,slot);
+  const choices=Policy.predict(decisionModel,c,set).moves.filter(m=>m.id!=='switch');
+  const mass=choices.reduce((s,m)=>s+m.value,0);
+  const other=slot[1]==='1'?'p2':'p1';
+  return choices.slice(0,3).map(m=>{
+    const recipient=turn.start[other+m.target];
+    const label=recipient?recipient.name:Policy.names[m.target];
+    return {...m,move:Policy.name(m.id),chance:m.value/mass,label,chosen:!!recipient&&!!c.left&&!!c.right};
+  });
+}
+function forecastRows(turn,slot,set){
+  const choices=turnForecast(turn,slot,set);
+  if(!choices.length)return '<p class="thinSample">No recorded move fits this position.</p>';
+  const line=m=>'<div class="predLine"><span><strong>'+esc(m.move)+'</strong> <b>'+replayPct(m.chance)+'</b></span>'+
+    '<span class="arrow65">→</span><span>'+esc(m.label)+(m.chosen?' <b>'+replayPct(m.targetProb)+'</b>':'')+'</span></div>';
+  return '<div class="moveCall"><div class="predLine predHead"><span>Move if staying in</span><span></span><span>Target given move</span></div>'+
+    line(choices[0])+(choices.length>1?'<details><summary>Other likely moves</summary>'+choices.slice(1).map(line).join('')+'</details>':'')+'</div>';
+}
+function actionRow(turn,slot,set){
+  const mon=turn.start[slot],model=decisionModel.actions;
   const count=model.groups['mon:'+E.key(mon.name)]?.reduce((a,b)=>a+b,0)||0;
-  const p=Replay.predict(model,mon,n);
-  const title=count?count+' recorded actions':'General estimate';
+  const p=Replay.predict(model,mon,turn.n);
+  const title=count?count.toLocaleString('en-US')+' recorded actions':'General estimate';
   const ranges=p.map((v,i)=>'<i class="chance c'+i+'" style="width:'+(v*100)+'%"></i>').join('');
   const key=p.map((v,i)=>'<span class="chance c'+i+'"><i></i>'+Replay.labels[i]+' <b>'+replayPct(v)+'</b></span>').join('');
   return '<div class="actionRow"><div class="row"><b>'+esc(mon.name)+'</b><small>'+title+'</small></div>'+
-    '<div class="actionTrack" aria-hidden="true">'+ranges+'</div><div class="oddsKey">'+key+'</div></div>';
+    '<div class="actionTrack" aria-hidden="true">'+ranges+'</div><div class="oddsKey">'+key+'</div>'+
+    forecastRows(turn,slot,set)+'</div>';
 }
-function studyOpening(lead){
+function studyOpening(own,other){
+  const turn={n:1,start:{}};
+  for(const [side,team] of [['p1',own],['p2',other]]){
+    team.ordered.slice(0,2).forEach((i,j)=>{
+      turn.start[side+(j?'b':'a')]={name:team.team[i].name,hp:1,fresh:true,previous:-1,bench:true};
+    });
+  }
   $('openingOdds').innerHTML='<div class="row"><h3>Opponent’s first turn</h3><a href="#replays">Review replays</a></div>'+
-    '<div class="studyGrid">'+lead.map(x=>actionRow({name:x.name,hp:1,previous:-1,bench:true},1)).join('')+'</div>'+
-    '<p>Based on '+data.context6.actions.games+' public M-D training replays. These are species tendencies. The exact moves, rival team and player may differ.</p>';
+    '<div class="studyGrid">'+other.ordered.slice(0,2).map((i,j)=>actionRow(turn,j?'p2b':'p2a',lab.theirs[i][4])).join('')+'</div>'+
+    '<p>Based on '+decisionModel.actions.games.toLocaleString('en-US')+' public M-D training replays. Move estimates use the selected sets and both lead pairs. The four action categories reflect general tendencies.</p>';
 }
 function renderReview(){
   const {game,step,revealed}=review;
@@ -36,16 +64,20 @@ function renderReview(){
     return '<div><small>Side '+k[1]+' · '+(i?'right':'left')+'</small><div class="position"><b>'+esc(x?.name||'Empty slot')+
       '</b><span>'+(x?hp+'%':'')+'</span></div><div class="hpTrack"><i style="width:'+hp+'%"></i></div></div>';
   }).join('')+'</div>').join('');
-  $('actionOdds').innerHTML=slots.filter(selected).map(k=>actionRow(t.start[k],t.n)).join('');
+  $('actionOdds').innerHTML=slots.filter(selected).map(k=>actionRow(t,k)).join('');
   $('showActions').setAttribute('aria-expanded',String(revealed));
   $('showActions').textContent=revealed?'Hide actions':'Reveal actions';
   $('turnEvents').hidden=!revealed;
   $('turnEvents').replaceChildren();
   if(revealed){
     const events=t.actions.map(a=>{
-      const mon=t.start[a.id],p=Replay.predict(data.context6.actions,mon,t.n);
+      const mon=t.start[a.id],p=Replay.predict(decisionModel.actions,mon,t.n);
+      const guess=turnForecast(t,a.id)[0];
+      const check=selected(a.id)&&a.type!==3&&guess?'<small>Predicted '+esc(guess.move)+' → '+esc(guess.label)+'</small>':'';
+      const target=Policy.mode(E.key(a.move));
+      const actual=a.type===3?'':target==='one'?a.target:Policy.names[target];
       const note=selected(a.id)&&a.type>=0?'<small>'+Replay.labels[a.type]+' · '+replayPct(p[a.type])+' estimated</small>':'';
-      return '<li><b class="'+(a.id[1]==='2'?'rightSide':'')+'">'+a.id[1]+' · '+esc(mon.name)+'</b><span>'+esc(a.move)+(a.target?' → '+esc(a.target):'')+'</span>'+note+'</li>';
+      return '<li><b class="'+(a.id[1]==='2'?'rightSide':'')+'">'+a.id[1]+' · '+esc(mon.name)+'</b><span>'+esc(a.move)+(actual?' → '+esc(actual):'')+'</span>'+note+check+'</li>';
     });
     $('turnEvents').innerHTML='<ol>'+events.join('')+'</ol><p>'+esc(t.events.map(x=>'Side '+x.id[1]+' · '+x.detail).join(' / '))+'</p>';
     if(!events.length&&!t.events.length)$('turnEvents').textContent='No recorded action this turn.';
@@ -75,11 +107,14 @@ function loadRecord(log,source,id){
   const drops=game.turns.filter(t=>t.faints.length).map(t=>'Turn '+t.n+' · '+t.faints.join(' and '));
   $('replaySummary').innerHTML='<p><b>'+outcome+'</b> · '+game.turns.length+' turns</p>'+totals.join('')+
     (drops.length?'<p><b>Knockouts</b><br>'+drops.map(esc).join('<br>')+'</p>':'');
-  const m=data.context6.actions;
-  $('replayMethod').textContent='Databricks learned from '+m.games+' public M-D doubles replays sampled on '+data.context6.date+
-    '. The model uses species, opening turn, HP band, possible reserves and the previous action. A switch means a direct substitution. Pivots count as moves. Forced replacements and unknown actions are excluded. '+
-    'On '+m.heldOut+' later uploads it classified '+m.hits[1]+' of '+m.tested+' observed actions correctly. Always choosing attack gave '+m.hits[0]+'. '+
-    'These estimates are less reliable in other formats. They do not model hidden moves, exact speed, player identity or opponent intentions.';
+  const m=decisionModel.actions,feed=policyData.feed;
+  const sourceLabel=policyData.exported?'Databricks':'Daily model';
+  $('replaySample').textContent=sourceLabel+' · '+m.games.toLocaleString('en-US')+' replays · through '+policyData.through+
+    (feed.state==='deferred'?' · Last collection deferred':'');
+  $('replayMethod').textContent='The model uses '+m.games.toLocaleString('en-US')+' public M-D replays from '+policyData.fromDay+' through '+policyData.through+
+    '. Category estimates use species, opening turn, HP, reserves and the previous action. Pivots count as moves. Switch means a direct substitution. '+
+    'Move rankings use observed moves and the starting board, assuming a move is made. Target percentages are conditional on that move. A single target is a slot and can change occupant. Automatic spread and self targets follow the move. '+
+    'Hidden sets, speed, redirection and player intent can change the result. Unrecognized actions are excluded. Public replays can also appear in training. Local imports stay in this tab.';
   goTurn(0);
 }
 function defaultRecord(){

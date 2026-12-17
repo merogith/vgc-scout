@@ -2,7 +2,7 @@
 // An original statistical practice model. No simulator runtime or remote service.
 function createMatchups(E,reference,actionModel){
   const replay=(typeof module==='object'?require('./replays'):createReplays)(reference);
-  if(!actionModel&&typeof module==='object')actionModel=require('./snapshot/models6.json').actions;
+  if(!actionModel&&typeof module==='object')actionModel=require('./snapshot/models65.json').policy.actions;
   const guardCache=new Map();
   function guardRate(mon,turn,bench){
     const opening=turn===1,low=mon.hp<=.5;

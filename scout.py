@@ -163,6 +163,11 @@ def encode(data):
 def report(data, dest):
     from model55 import portable
     from model6 import portable6
+    from model65 import portable65
+    policy=portable65(data,ROOT)
+    # Decision rows stay out of the web page. Only the aggregate model is embedded.
+    data={k:v for k,v in data.items() if k!="replay65"}
+    data["policy65"]=policy
     data = dict(data, context6=portable6(data,ROOT / "snapshot" / "models6.json"),
                 example6=json.loads((ROOT / "snapshot" / "example6.json").read_bytes()))
     data = dict(data, forecast55=portable(data, ROOT / "snapshot" / "models55.json"))
@@ -171,15 +176,16 @@ def report(data, dest):
                         ("STUDIO", "studio.js"), ("CHART", "charts.js"), ("DESIGN", "studio.css"),
                         ("VENDOR","calc-vendor.js"), ("DAMAGE","damage.js"), ("FORECAST","forecast.js"),
                         ("COUNTERS","counter55.js"), ("REPLAYS","replays.js"),
-                        ("REPLAYHTML","replay.html"), ("REPLAYCSS","replay.css"), ("REPLAYUI","replay-ui.js"),
+                        ("POLICY","policy65.js"),
+                        ("REPLAYHTML","replay.html"), ("REPLAYCSS","replay.css"), ("REPLAYUI","replay-ui.js"), ("MOVEINFO","moveinfo65.json"),
                         ("MATCH", "matchups.js"), ("LABJS", "lab.js"), ("REFERENCE", "reference.json"),
                         ("LABHTML", "lab.html"), ("LABCSS", "lab.css"), ("CALCULATOR","calculator.js"),
                         ("SERIES", "series.js"), ("BATTLEJS", "battle.js"),
                         ("BATTLEHTML", "battle.html"), ("BATTLECSS", "battle.css"),
                         ("LICENSE", "SHOWDOWN-LICENSE.txt")):
         template = template.replace("__SCOUT_" + token + "__", (ROOT / name).read_text(encoding="utf-8"))
-    if template.count("__SCOUT_DATA__") != 1:
-        raise ValueError("Expected one data insertion point")
+    if re.findall(r"__SCOUT_[A-Z0-9_]+?__",template)!=["__SCOUT_DATA__"]:
+        raise ValueError("Missing data insertion point or unresolved template marker")
     inline = encode(data).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(template.replace("__SCOUT_DATA__", inline), encoding="utf-8")
@@ -203,6 +209,13 @@ def main():
         unchanged = saved and saved.get("events") == data["events"]
         data["capturedAt"] = saved["capturedAt"] if unchanged else now
         data["checkedAt"] = now
+        from replay_feed import refresh
+        prev=(saved or {}).get("replay65",{})
+        if prev.get("state")=="current" and prev.get("checked","")[:10]==now[:10]:
+            data["replay65"]=prev
+            print("Public replays already collected for",now[:10])
+        else:
+            data["replay65"]=refresh(saved or {})
     report(data, args.output)
     if args.refresh and saved != data:
         SNAPSHOT.parent.mkdir(exist_ok=True)

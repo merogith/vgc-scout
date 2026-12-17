@@ -77,6 +77,44 @@ function createCounters(E){
     }
     return {...base,context:true,databricks:fit.databricks&&base.databricks,predict};
   }
-  return {features,model,enhance};
+  // Per-event form gives one contribution to each submitted roster regardless of round count.
+  function form(selected,before,trained,base){
+    if(!base.context)return base;
+    const fit=trained.models.find(m=>m.through===base.through&&m.pairs===base.count);
+    if(!fit||fit.weights.length!==8)return base;
+    const history=fit.weights.map(()=>new Map());
+    for(const e of selected){
+      if(e.date.slice(0,10)>=before||E.regulation(e)==='conflict')continue;
+      const totals=e.sheets.map(()=>[0,0]);
+      for(const [w,l] of e.matches){
+        totals[w][0]++;totals[l][0]--;totals[w][1]++;totals[l][1]++;
+      }
+      for(const [j,s] of e.sheets.entries()){
+        const [margin,n]=totals[j];
+        if(!n)continue;
+        board(s.mons).forEach((group,i)=>{
+          for(const k of group){
+            const h=history[i],r=h.get(k)||[0,0];
+            r[0]+=margin/(n+2);r[1]++;h.set(k,r);
+          }
+        });
+      }
+    }
+    function score(team){
+      return board(team).reduce((sum,g,i)=>{
+        const strength=g.reduce((v,k)=>{
+          const [a,n]=history[i].get(k)||[0,0];
+          return v+a/(n+(i<4?12:5));
+        },0);
+        return sum+fit.weights[i]*strength/Math.sqrt(Math.max(1,g.length));
+      },0);
+    }
+    function predict(a,b){
+      const p=1/(1+Math.exp(Math.max(-12,Math.min(12,score(b)-score(a)))));
+      return .75*base.predict(a,b)+.25*p;
+    }
+    return {...base,form:true,databricks:fit.databricks&&base.databricks,predict};
+  }
+  return {features,model,enhance,form};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createCounters;

@@ -121,8 +121,12 @@
     $('replayLink').click();await wait(140);
     check(!$('replayPane').hidden&&$('emptyScope').hidden,'replays independent of tournament filters');
     check($('turnTitle').textContent.includes('1 of 8')&&$('actionOdds').textContent.includes('Salamence'),'replay preview');
+    check($('actionOdds').querySelectorAll('.moveCall').length===2,'two exact move forecasts');
+    check($('actionOdds').textContent.includes('→')&&$('actionOdds').textContent.includes('Move'),'target labels');
+    check($('replaySample').textContent.includes('replays'),'replay training status');
     $('showActions').click();
     check($('turnEvents').textContent.includes('Fake Out'),'recorded play');
+    check($('turnEvents').textContent.includes('Predicted'),'review actual against forecast');
     $('nextTurn').click();
     check($('turnTitle').textContent.includes('2 of 8')&&$('turnEvents').hidden,'advance without disclosing answers');
     $('replayInput').value='oops';$('readReplay').click();await wait(30);

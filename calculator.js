@@ -10,7 +10,8 @@ function forecastFor(day){
   if(!calculator.models.has(cutoff)){
     const base=M.trainForecast(selected,cutoff);
     const paired=counters.model(selected,cutoff,data.forecast55,base);
-    calculator.models.set(cutoff,counters.enhance(selected,cutoff,data.context6,paired));
+    const familiar=counters.enhance(selected,cutoff,data.context6,paired);
+    calculator.models.set(cutoff,counters.form(selected,cutoff,data.policy65,familiar));
   }
   return calculator.models.get(cutoff);
 }
@@ -30,7 +31,8 @@ function showForecast(){
   $('rosterForecast').innerHTML='<div><small>Roster forecast</small><br><strong>'+esc(title)+'</strong>'+
     (enough?'<span class="callBand">'+esc(band)+'</span>':'')+'</div><p><b data-source="'+(model.databricks?'databricks':model.counters?'daily':'local')+'">'+
     esc(source)+(model.through?' · through '+esc(model.through):'')+'</b><br>'+esc(description)+
-    (model.context?' The forecast also compares opposing species and the frequency of previously submitted sets.':
+    (model.form?' This forecast combines roster and matchup results with the prior form of submitted teams.':
+      model.context?' The forecast also compares opposing species and the frequency of previously submitted sets.':
       model.counters?' The matchup model also compares opposing species.':'')+'</p>';
 }
 const duel=()=>[lab.mine[+$('calcOwn').value],lab.theirs[+$('calcRival').value]];

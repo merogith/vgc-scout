@@ -1,6 +1,6 @@
 const reference6=__SCOUT_REFERENCE__;
 const Replay=createReplays(reference6);
-const M=createMatchups(E,reference6,data.context6.actions);
+const M=createMatchups(E,reference6,data.policy65.policy.actions);
 const lab={mine:null,theirs:null,report:null,presets:[],signature:'',editing:'',epoch:0,round:0};
 const rosterKey=sets=>sets.map(m=>m[0]).sort().join('|');
 function showSets(id,sets){
@@ -119,7 +119,7 @@ function previewPlan(){
   if(passive.length)flags.push('No modeled attack · '+names(passive)+'.');
   $('modelWarning').textContent=flags.join(' ');
   const own=sideInfo('our'),other=sideInfo('their'),answers=[];
-  studyOpening(other.ordered.slice(0,2).map(i=>other.team[i]));
+  studyOpening(own,other);
   for(const j of other.ordered){
     const picks=own.ordered.map(i=>({i,attack:r.matrix[i][j],risk:r.threats[j][i]}));
     picks.sort((a,b)=>(b.attack.expected-.65*b.risk.expected)-(a.attack.expected-.65*a.risk.expected));

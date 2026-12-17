@@ -124,6 +124,12 @@ function previewPlan(){
   }
   answers.sort((a,b)=>a.edge-b.edge);
   const tough=answers[0],best=answers[3];
+  const pair=own.plan.pairs[Number($('ourLead').value)||0];
+  const pairName=ids=>ids.map(i=>esc(r.b[i].name)).join(' + ');
+  $('leadCoverage').innerHTML='<h3>How your leads match up</h3><small>Three possible opposing openings · estimates before switches</small>'+
+    '<ul>'+pair.openings.map(o=>'<li><span>'+pairName(o.lead)+'</span><b class="'+(o.edge<-.2?'danger':o.edge>.2?'good':'')+'">'+
+      (o.edge<-.2?'Under pressure':o.edge>.2?'Favorable':'Even')+'</b></li>').join('')+'</ul>'+
+    (pair.megas.length?'<small>Projected Mega · '+esc(own.team[pair.megas[0]].evolved.form)+'</small>':'');
   const explain=x=>x.attack.expected?esc(r.a[x.i].name)+' can pressure '+esc(r.b[x.j].name)+' with '+esc(x.attack.move.label)+' ('+x.attack.mult+'×).':'None of your four has a modeled hit into '+esc(r.b[x.j].name)+'.';
   const support=own.ordered.slice(0,2).map(i=>r.a[i]).flatMap(p=>p.tools.concat(p.fake?['fakeout']:[]));
   const tools=names(support.map(t=>({tailwind:'Tailwind',trickroom:'Trick Room',fakeout:'Fake Out',followme:'Follow Me',ragepowder:'Rage Powder',helpinghand:'Helping Hand',protect:'Protect',detect:'Detect'})[t]));

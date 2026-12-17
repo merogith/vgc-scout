@@ -2,11 +2,14 @@
 // An original statistical practice model. No simulator runtime or remote service.
 function createMatchups(E,reference){
   const key=E.key;
-  const {damage,compare,optimize,variable}=(typeof module==='object'?require('./damage'):createDamage)(E,member);
+  const {damage,compare,optimize,variable,meta}=(typeof module==='object'?require('./damage'):createDamage)(E,member);
   const trainForecast=(typeof module==='object'?require('./forecast'):createForecast)(E);
   const support=new Set(['tailwind','trickroom','protect','detect','followme','ragepowder','helpinghand',
     'calmmind','nastyplot','swordsdance','haze','wideguard','auroraveil','reflect','lightscreen',
-    'encore','partingshot','raindance','sunnyday','snowscape','sandstorm','substitute']);
+    'encore','partingshot','raindance','sunnyday','snowscape','sandstorm','substitute','spikyshield','banefulbunker',
+    'recover','roost','slackoff','lifedew','irondefense','dragondance','bulkup','taunt','willowisp']);
+  const pivots=new Set(['uturn','voltswitch','flipturn']);
+  const heals=new Set(['roost','recover','slackoff','lifedew']);
   const natures='hardy lonely brave adamant naughty bold docile relaxed impish lax timid hasty serious jolly naive modest mild quiet bashful rash calm gentle sassy careful quirky'.split(' ');
   const immunity={levitate:'Ground',flashfire:'Fire',wellbakedbody:'Fire',waterabsorb:'Water',stormdrain:'Water',
     dryskin:'Water',sapsipper:'Grass',lightningrod:'Electric',voltabsorb:'Electric',motordrive:'Electric'};
@@ -40,7 +43,8 @@ function createMatchups(E,reference){
         type={pixilate:'Fairy',aerilate:'Flying',refrigerate:'Ice',galvanize:'Electric'}[trait];power*=1.2;
       }
       if(trait==='liquidvoice'&&['hypervoice','round','echoedvoice'].includes(id))type='Water';
-      moves.push({id,label,type,physical:category==='Physical',power,accuracy:accuracy/100,priority,spread});
+      const details=meta(id);
+      moves.push({id,label,type,ally:details?.target==='allAdjacent',recoil:details?.recoil,physical:category==='Physical',power,accuracy:accuracy/100,priority,spread});
     }
     const ids=moves.map(m=>m.id);
     const stone=E.rules.megas[held];
@@ -51,7 +55,7 @@ function createMatchups(E,reference){
       def:stat(def,'def',1),spa:stat(spa,'spa',3)*(held==='choicespecs'?1.5:1),
       spd:stat(spd,'spd',4)*(held==='assaultvest'?1.5:1),speed:Math.floor(stat(spe,'spe',2)*(held==='choicescarf'?1.5:1)),
       moves,tools,skipped,estimated,control:tools.includes('tailwind')||tools.includes('trickroom')||ids.some(i=>['icywind','electroweb'].includes(i)),
-      fake:ids.includes('fakeout'),guard:tools.includes('protect')||tools.includes('detect'),
+      fake:ids.includes('fakeout'),guard:tools.some(t=>['protect','detect','spikyshield','banefulbunker'].includes(t)),
       redirect:tools.includes('followme')||tools.includes('ragepowder')};
   }
   function strike(a,b,move){
@@ -170,12 +174,90 @@ function createMatchups(E,reference){
       return {four,reserve,score:grade(four)+.15*pairs[0].score,pairs,weak};
     }).sort((a,b)=>b.score-a.score);
   }
+  // Evaluate three distinct rival pairs from the first-pass six-vs-six board.
+  // This is a second pass on both sides, independent of evaluation order.
+  function openings(plans){
+    const unique=new Map();
+    for(const plan of plans)for(const p of plan.pairs){
+      const k=p.lead.join();
+      if(!unique.has(k))unique.set(k,p);
+    }
+    return [...unique.values()].sort((a,b)=>b.score-a.score).slice(0,3).map(p=>p.lead);
+  }
+  function refine(plans,team,foes,alternatives,threats){
+    const projected=(row,ids)=>{
+      const mega=ids.find(i=>row[i].evolved);
+      return ids.map(i=>i===mega?row[i].evolved:row[i]);
+    };
+    const seen=new Map();
+    function matchup(lead,other){
+      const a=projected(team,lead),b=projected(foes,other);
+      const field={};
+      for(const m of a.concat(b).sort((x,y)=>y.speed-x.speed||x.form.localeCompare(y.form))){
+        field.weather=weatherByAbility[m.trait]||field.weather;
+        field.terrain=terrainByAbility[m.trait]||field.terrain;
+      }
+      function value(side,rival){
+        const speed=m=>m.speed*(field.weather&&weatherSpeed[m.trait]===field.weather?2:1);
+        const intimidated=rival.some(m=>m.trait==='intimidate');
+        let score=0;
+        for(const [i,p] of side.entries()){
+          const ally=side[1-i];
+          const atk=intimidated&&!['clearbody','innerfocus','scrappy','hypercutter'].includes(p.trait)&&p.held!=='clearamulet'?
+            (p.trait==='defiant'?1:-1):0;
+          let best=0;
+          for(const move of p.moves){
+            const f=atk?{...field,atk}:field;
+            const hits=rival.map(t=>{
+              if(move.priority>0&&(rival.some(x=>x.trait==='armortail')||
+                (field.terrain==='Psychic'&&!t.types.includes('Flying')&&t.trait!=='levitate')))return 0;
+              const hit=damage(p,t,move,f);
+              const early=move.priority>0||speed(p)>speed(t);
+              return move.accuracy*(Math.min(1,hit.mean/t.hp)+(early?.22:.06)*hit.ko);
+            });
+            const cost=move.ally?.65*Math.min(1,damage(p,ally,move,f).mean/ally.hp):0;
+            best=Math.max(best,(move.spread?hits[0]+hits[1]:Math.max(...hits))-cost);
+          }
+          score+=best;
+          if(p.fake&&rival.some(t=>!t.types.includes('Ghost')&&t.trait!=='innerfocus'))score+=.16;
+          if(p.tools.includes('tailwind')&&rival.some(t=>speed(ally)<=speed(t)&&speed(ally)*2>speed(t)))score+=.24;
+          if(p.tools.includes('trickroom')&&rival.every(t=>speed(ally)<speed(t)))score+=.21;
+          if(p.redirect&&ally.moves.length)score+=.1;
+          if(p.tools.includes('wideguard')&&rival.some(t=>t.moves.some(m=>m.spread)))score+=.16;
+        }
+        return score;
+      }
+      return {lead:other,edge:value(a,b)-value(b,a)};
+    }
+    for(const plan of plans){
+      const original=plan.pairs[0].score;
+      for(const p of plan.pairs){
+        const id=p.lead.join();
+        if(!seen.has(id))seen.set(id,alternatives.map(other=>matchup(p.lead,other)));
+        p.openings=seen.get(id);
+        const edges=p.openings.map(o=>o.edge);
+        p.megas=p.lead.filter(i=>team[i].evolved).slice(0,1);
+        p.score+=.55*(edges.reduce((a,b)=>a+b)/edges.length)+.2*Math.min(...edges);
+      }
+      plan.pairs.sort((a,b)=>b.score-a.score);
+      // Reward a second workable opening and a reserve that can absorb pressure.
+      const first=plan.pairs[0],backs=plan.reserve.filter(i=>!first.lead.includes(i));
+      const safety=alternatives.reduce((s,ids)=>s+Math.max(...backs.map(i=>
+        Math.min(...ids.map(j=>1-Math.min(1,threats[j][i].expected))))),0)/alternatives.length;
+      plan.score+=.32*(first.score-original)+.08*(plan.pairs[1].score-original)+.23*safety;
+    }
+    plans.sort((a,b)=>b.score-a.score);
+  }
   function analyze(left,right){
     validate(left);validate(right);
     const a=left.map(m=>member(m)),b=right.map(m=>member(m));
     const matrix=a.map(u=>b.map(v=>strongest(u,v)));
     const threats=b.map(v=>a.map(u=>strongest(v,u)));
-    return {a,b,matrix,threats,plans:plans(a,b,matrix,threats),rivals:plans(b,a,threats,matrix)};
+    const own=plans(a,b,matrix,threats),rivals=plans(b,a,threats,matrix);
+    const leftLeads=openings(own),rightLeads=openings(rivals);
+    refine(own,a,b,rightLeads,threats);
+    refine(rivals,b,a,leftLeads,matrix);
+    return {a,b,matrix,threats,plans:own,rivals};
   }
   function order(plan,i){
     const {lead}=plan.pairs[i];
@@ -192,34 +274,57 @@ function createMatchups(E,reference){
     const parties=[left.map(i=>report.a[i]),right.map(i=>report.b[i])];
     const table=new Map();
     const change=(x,n)=>Math.max(-6,Math.min(6,x+n));
-    const setup={calmmind:'Calm Mind',nastyplot:'Nasty Plot',swordsdance:'Swords Dance'};
+    const setup={calmmind:'Calm Mind',nastyplot:'Nasty Plot',swordsdance:'Swords Dance',dragondance:'Dragon Dance',irondefense:'Iron Defense',bulkup:'Bulk Up'};
     const grounded=p=>!p.types.includes('Flying')&&p.trait!=='levitate';
-    const fresh=p=>({p,hp:1,fresh:true,slow:1,lastGuard:false,atk:0,spa:0,spd:0,decoy:0,used:false,encore:0,last:''});
+    const fresh=p=>({p,hp:1,fresh:true,entered:false,swift:0,burn:false,def:0,taunt:0,lastGuard:false,atk:0,spa:0,spd:0,decoy:0,used:false,encore:0,last:''});
     for(let trial=0;trial<count;trial++){
       const squads=parties.map(row=>row.map(fresh));
       const wind=[0,0],mega=[false,false],screens=[{atk:0,spa:0},{atk:0,spa:0}];
       let room=0,weather='',terrain='',weatherEnd=0,terrainEnd=0;
       const switched=[-2,-2],switchCount=[0,0];
-      function rolls(side,source,target,move,multiple,help=false){
+      function rolls(side,source,target,move,multiple,help=false,defending=1-side){
         const p=source.p,t=target.p;
         if(!table.has(move))table.set(move,new Map());
         const byTarget=table.get(move);
         if(!byTarget.has(t))byTarget.set(t,new Map());
-        const cache=byTarget.get(t),screen=!!screens[1-side][move.physical?'atk':'spa'];
+        const cache=byTarget.get(t),screen=!!screens[defending][move.physical?'atk':'spa'];
         const spread=!!(multiple&&(move.spread||move.id==='dragondarts'));
         const sourceHP=hpPower.has(move.id)?source.hp:source.hp<=1/3&&['torrent','overgrow','swarm','blaze'].includes(p.trait)?.25:1;
         const targetHP=hpTarget.has(move.id)?target.hp:target.hp!==1&&['multiscale','shadowshield'].includes(t.trait)?.75:1;
         const fainted=move.id==='lastrespects'?squads[side].filter(x=>x.hp<=0).length:0;
-        const id=[source.atk,source.spa,target.spd,target.atk,weather,terrain,+screen,+spread,+help,
+        const id=[source.atk,source.spa,source.def,+source.burn,target.spd,target.atk,target.def,weather,terrain,+screen,+spread,+help,
           sourceHP,targetHP,+target.used,+source.used,fainted].join('/');
         if(!cache.has(id)){
           cache.set(id,damage(p,t,move,{atk:source.atk,spa:source.spa,spd:target.spd,targetAtk:target.atk,
+            sourceDef:source.def,def:target.def,burn:source.burn,
             weather,terrain,screen,spread,help,sourceHP,targetHP,fainted,sourceUsed:source.used,targetUsed:target.used}));
         }
         return cache.get(id);
       }
-      const pace=(m,side)=>m.p.speed*m.slow*(wind[side]?2:1)*(weatherSpeed[m.p.trait]===weather?2:1);
+      const pace=(m,side)=>Math.floor(m.p.speed*(m.swift>=0?(2+m.swift)/2:2/(2-m.swift)))*(wind[side]?2:1)*(weatherSpeed[m.p.trait]===weather?2:1);
       const pressure=(side,m,t,move,multiple)=>rolls(side,m,t,move,multiple).mean/t.p.hp;
+      // Consider the likely reply as well as the expected switch-in hit.
+      function response(side,candidate,foes){
+        let threat=0,reply=0;
+        for(const foe of foes){
+          if(foe.hp<=0)continue;
+          for(const move of foe.p.moves){
+            if(move.id==='fakeout')continue;
+            threat=Math.max(threat,pressure(1-side,foe,candidate,move,true)*move.accuracy);
+          }
+          const fast=room?pace(candidate,side)<pace(foe,1-side):pace(candidate,side)>pace(foe,1-side);
+          for(const move of candidate.p.moves){
+            const x=pressure(side,candidate,foe,move,foes.length>1)*move.accuracy;
+            reply=Math.max(reply,Math.min(x,foe.hp)*(fast||move.priority>0?1:.6));
+          }
+        }
+        return reply*.4-Math.min(1.5,threat/candidate.hp)*.6+.2*candidate.hp;
+      }
+      function bestReserve(side,active){
+        const reserves=squads[side].filter(x=>x.hp>0&&!active[side].includes(x));
+        return reserves.map(m=>({m,score:response(side,m,active[1-side])}))
+          .sort((a,b)=>b.score-a.score)[0]?.m;
+      }
       function chooseSwitch(side,active,turn){
         if(!switching||switched[side]+1>=turn||switchCount[side]>=4)return null;
         const field=active[side],foes=active[1-side];
@@ -257,7 +362,8 @@ function createMatchups(E,reference){
             const cost=hits[0]+.45*(hits[1]||0);
             if(cost>=incoming.hp*.58)continue;
             const pivot=incoming.p.trait==='intimidate'&&risks[0].attack.physical?.08:0;
-            const gain=Math.min(m.hp,danger)-cost+pivot-.08*Math.max(m.atk,m.spa,0);
+            const gain=Math.min(m.hp,danger)-cost+pivot-.08*Math.max(m.atk,m.spa,0)
+              +.23*response(side,incoming,foes);
             if(gain>.34&&(!choice||gain>choice.gain))
               choice={mon:m,incoming,gain,reason:risks[0].attack.label+' · '+Math.round(100*danger)+'% → '+Math.round(100*hits[0])+'%'};
           }
@@ -274,6 +380,7 @@ function createMatchups(E,reference){
         if(turn>weatherEnd)weather='';
         if(turn>terrainEnd)terrain='';
         function enter(side,mon){
+          mon.entered=true;
           const ability=mon.p.trait;
           if(weatherByAbility[ability]){weather=weatherByAbility[ability];weatherEnd=turn+4;log(side,'Weather · '+weather);}
           if(terrainByAbility[ability]){terrain=terrainByAbility[ability];terrainEnd=turn+4;log(side,terrain+' terrain');}
@@ -288,16 +395,25 @@ function createMatchups(E,reference){
         function swap(side,mon,incoming){
           const team=squads[side],index=team.indexOf(mon);
           const hp=mon.p.trait==='regenerator'?Math.min(1,mon.hp+Math.floor(mon.p.hp/3)/mon.p.hp):mon.hp;
-          team[team.indexOf(incoming)]={...fresh(mon.p),hp,used:mon.used};
+          team[team.indexOf(incoming)]={...fresh(mon.p),hp,used:mon.used,burn:mon.burn};
           team[index]=incoming;
           active[side][active[side].indexOf(mon)]=incoming;
           enter(side,incoming);
           switched[side]=turn;
         }
-        const arrivals=active.flatMap((row,side)=>row.filter(m=>m.fresh).map(m=>({side,m})));
+        const arrivals=active.flatMap((row,side)=>row.filter(m=>!m.entered).map(m=>({side,m})));
         for(const {side,m} of arrivals.sort((a,b)=>b.m.p.speed-a.m.p.speed))enter(side,m);
+        // Decide against the original slots. Switches precede Mega selection.
+        const opening=active.map(row=>row.slice());
+        const changes=[0,1].map(side=>({side,choice:chooseSwitch(side,active,turn)}))
+          .filter(x=>x.choice).sort((a,b)=>pace(b.choice.mon,b.side)-pace(a.choice.mon,a.side));
+        for(const {side,choice:{mon,incoming,reason}} of changes){
+          log(side,mon.p.name+' switched to '+incoming.p.name+' · '+reason);
+          swap(side,mon,incoming);switchCount[side]++;result.switches++;
+        }
+        const actors=opening.map((row,side)=>row.filter(m=>active[side].includes(m)));
         for(const side of [0,1]){
-          const activeMega=active[side].find(m=>m.p.evolved);
+          const activeMega=actors[side].find(m=>m.p.evolved);
           if(!mega[side]&&activeMega){
             mega[side]=true;const prior=activeMega.p.trait;
             activeMega.p=activeMega.p.evolved;log(side,activeMega.p.form+' entered its Mega form');
@@ -305,16 +421,13 @@ function createMatchups(E,reference){
           }
         }
         for(const side of [0,1]){
-          const enemies=active[1-side],pivot=chooseSwitch(side,active,turn);
-          for(const mon of active[side]){
+          const enemies=opening[1-side];
+          for(const mon of actors[side]){
             const p=mon.p;
             mon.protected=false;mon.redirect=false;mon.skip=false;mon.help=1;
-            const speed=pace(mon,side);
-            if(pivot?.mon===mon){
-              actions.push({...pivot,side,kind:'switch',priority:6,rank:speed});continue;
-            }
             let best={score:0,kind:'wait',priority:0};
             const option=(kind,priority,score,extras={})=>{
+              if(mon.taunt&&kind!=='attack')return;
               if(mon.encore&&(extras.move?.id||kind)!==mon.last)return;
               const jitter=score*(.82+.36*random());
               if(jitter>best.score)best={score:jitter,kind,priority,...extras};
@@ -327,17 +440,28 @@ function createMatchups(E,reference){
                 let score=Math.min(expected,target.hp)+.25*(expected>=target.hp);
                 if(move.id==='fakeout')score+=.54;
                 if(move.spread&&enemies.length>1)score+=.22;
+                const partner=move.ally&&active[side].find(t=>t!==mon);
+                if(partner)score=Math.max(.02,score-.7*Math.min(partner.hp,pressure(side,mon,partner,move,true)));
+                if(pivots.has(move.id)&&mon.hp<.55&&squads[side].filter(t=>t.hp>0).length>2)score+=.14;
                 option('attack',move.id==='grassyglide'&&terrain==='Grass'?1:move.priority,score,{target,move});
               }
             }
             if(p.guard&&!mon.lastGuard&&mon.hp<.48&&active[side].length===2&&random()<.34)option('guard',4,1.8);
-            if(p.tools.includes('tailwind')&&!wind[side]&&!room&&enemies.some(t=>t.p.speed>=speed))option('wind',0,.76);
+            if(p.tools.includes('tailwind')&&!wind[side]&&!room&&active[side].some(m=>enemies.some(t=>
+              pace(t,1-side)>=pace(m,side)&&pace(t,1-side)<2*pace(m,side))))option('wind',p.trait==='prankster'?1:0,.88);
             if(p.tools.includes('trickroom')&&!room&&active[side].some(m=>enemies.some(t=>t.p.speed>m.p.speed)))option('room',-7,.63);
             if(p.redirect&&active[side].length===2&&random()<.42)option('redirect',2,.74);
             if(p.tools.includes('helpinghand')&&active[side].length===2)option('help',5,.28);
             for(const tool of p.tools){
-              if(setup[tool]&&mon.hp>.55&&(tool==='swordsdance'?mon.atk:mon.spa)<1)option(tool,0,.49);
-              if(tool==='haze'&&enemies.some(t=>t.spa>0||t.atk>0||t.spd>0))option(tool,0,.95);
+              if(heals.has(tool)&&(tool==='lifedew'?active[side].some(t=>t.hp<.7):mon.hp<=.55))option(tool,0,.8);
+              if(tool==='taunt'||tool==='willowisp'){
+                const target=enemies.find(t=>tool==='taunt'?!t.taunt&&t.p.tools.length:
+                  !t.burn&&!t.p.types.includes('Fire')&&t.p.moves.some(m=>m.physical));
+                if(target)option(tool,p.trait==='prankster'?1:0,.61,{target});
+              }
+              if(setup[tool]&&mon.hp>.55&&(tool==='irondefense'?mon.def:
+                ['swordsdance','dragondance','bulkup'].includes(tool)?mon.atk:mon.spa)<1)option(tool,0,.49);
+              if(tool==='haze'&&enemies.some(t=>t.spa>0||t.atk>0||t.spd>0||t.def>0||t.swift>0))option(tool,0,.95);
               if(tool==='wideguard'&&enemies.some(t=>t.p.moves.some(m=>m.spread))&&!mon.lastGuard)option(tool,3,.8);
               if(tool==='auroraveil'&&weather==='snow'&&!screens[side].spa)option(tool,0,.86);
               if(tool==='reflect'&&!screens[side].atk)option(tool,0,.53);
@@ -350,29 +474,49 @@ function createMatchups(E,reference){
               }
               if(weatherByMove[tool]&&weather!==weatherByMove[tool])option(tool,0,.64);
             }
-            actions.push({...best,slot:enemies.indexOf(best.target),side,mon,rank:(room?-speed:speed)+random()*.01});
+            actions.push({...best,slot:enemies.indexOf(best.target),side,mon,tie:random()*.01});
           }
         }
-        actions.sort((a,b)=>b.priority-a.priority||b.rank-a.rank);
-        for(const {side,mon,kind,slot,move,incoming:reserve,reason} of actions){
-          if(mon.hp<=0||mon.skip)continue;
+        // A mid-turn speed change can reorder the remaining actions.
+        while(actions.length){
+          actions.sort((a,b)=>b.priority-a.priority||
+            (room?-1:1)*(pace(b.mon,b.side)-pace(a.mon,a.side))||b.tie-a.tie);
+          const {side,mon,kind,slot,move}=actions.shift();
+          mon.fresh=false;
+          if(mon.hp<=0||mon.skip||!active[side].includes(mon))continue;
+          if(mon.taunt&&kind!=='attack'&&kind!=='wait'){log(side,mon.p.name+' was taunted');continue;}
           const target=active[1-side][slot];
           const name=mon.p.name;
-          if(kind==='switch'){
-            log(side,name+' switched to '+reserve.p.name+' · '+reason);
-            swap(side,mon,reserve);switchCount[side]++;result.switches++;continue;
-          }
           mon.lastGuard=kind==='guard'||kind==='wideguard';
           if(mon.encore)mon.encore--;
           if(kind!=='wait')mon.last=move?.id||kind;
+          if(heals.has(kind)){
+            for(const ally of active[side])if(ally.hp>0&&(ally===mon||kind==='lifedew'))
+              ally.hp=Math.min(1,ally.hp+Math.floor(ally.p.hp/(kind==='lifedew'?4:2))/ally.p.hp);
+            log(side,name+' recovered HP');continue;
+          }
+          if(kind==='taunt'||kind==='willowisp'){
+            if(!target||target.protected||target.decoy||target.hp<=0||
+              (mon.p.trait==='prankster'&&target.p.types.includes('Dark')))continue;
+            if(kind==='taunt'){target.taunt=3;log(side,name+' taunted '+target.p.name);}
+            else if(!target.p.types.includes('Fire')&&random()<.85){
+              target.burn=true;log(side,name+' burned '+target.p.name);
+            }
+            continue;
+          }
           if(setup[kind]){
             if(kind==='swordsdance')mon.atk=change(mon.atk,2);
-            else mon.spa=change(mon.spa,kind==='calmmind'?1:2);
+            else if(kind==='irondefense')mon.def=change(mon.def,2);
+            else if(kind==='dragondance'||kind==='bulkup'){
+              mon.atk=change(mon.atk,1);
+              if(kind==='dragondance')mon.swift=change(mon.swift,1);
+              else mon.def=change(mon.def,1);
+            }else mon.spa=change(mon.spa,kind==='calmmind'?1:2);
             if(kind==='calmmind')mon.spd=change(mon.spd,1);
             log(side,name+' used '+setup[kind]);continue;
           }
           if(kind==='haze'){
-            for(const t of active.flat()){t.atk=t.spa=t.spd=0;t.slow=1;}
+            for(const t of active.flat()){t.atk=t.spa=t.spd=t.def=t.swift=0;}
             log(side,name+' used Haze');continue;
           }
           if(kind==='wideguard'){wide[side]=true;log(side,name+' used Wide Guard');continue;}
@@ -390,7 +534,7 @@ function createMatchups(E,reference){
           if(kind==='encore'||kind==='partingshot'){
             if(!target||target.protected||target.decoy||target.hp<=0)continue;
             if(kind==='encore'){target.encore=2;log(side,name+' used Encore on '+target.p.name);continue;}
-            const team=squads[side],incoming=team.find(x=>x.hp>0&&!active[side].includes(x));
+            const incoming=bestReserve(side,active);
             if(!incoming)continue;
             target.atk=change(target.atk,-1);target.spa=change(target.spa,-1);
             swap(side,mon,incoming);
@@ -405,30 +549,56 @@ function createMatchups(E,reference){
           const enemies=active[1-side].filter(t=>t.hp>0);
           if(!enemies.length)break;
           const targets=move.spread||move.id==='dragondarts'?enemies:[enemies.find(t=>t.redirect)||(target.hp>0?target:enemies[0])];
+          const partner=move.ally&&active[side].find(t=>t!==mon&&t.hp>0);
+          if(partner)targets.push(partner);
+          let dealt=0,connected=false;
           for(const t of targets){
+            const defending=t===partner?side:1-side;
             const prefix=name+' · '+move.label+' → '+t.p.name;
-            if(move.spread&&wide[1-side]){log(side,prefix+' blocked by Wide Guard');continue;}
+            if(move.spread&&wide[defending]){log(side,prefix+' blocked by Wide Guard');continue;}
             if((move.priority>0||(move.id==='grassyglide'&&terrain==='Grass'))&&
               ((terrain==='Psychic'&&grounded(t.p))||enemies.some(x=>x.p.trait==='armortail'))){log(side,prefix+' priority blocked');continue;}
             if(t.protected){log(side,prefix+' guarded');continue;}
             const assured=mon.p.trait==='noguard'||t.p.trait==='noguard'||(move.id==='blizzard'&&weather==='snow');
             if(!assured&&random()>move.accuracy){log(side,prefix+' missed');continue;}
-            const hit=rolls(side,mon,t,move,targets.length>1,mon.help>1);
+            const hit=rolls(side,mon,t,move,targets.length>1,mon.help>1,defending);
             let amount=hit.lists.reduce((n,list)=>n+list[Math.floor(random()*list.length)],0)/t.p.hp;
-            if(t.decoy){t.decoy=Math.max(0,t.decoy-amount);log(side,prefix+' hit Substitute');continue;}
+            if(amount>0)connected=true;
+            if(t.decoy){dealt+=Math.round(Math.min(amount,t.decoy)*t.p.hp);t.decoy=Math.max(0,t.decoy-amount);log(side,prefix+' hit Substitute');continue;}
             if(hit.hits===1&&amount>=1&&t.hp===1&&((t.p.held==='focussash'&&!t.used)||t.p.trait==='sturdy')){
               amount=1-1/t.p.hp;t.used=true;log(side,t.p.name+' endured the hit');
             }
             const removed=Math.min(t.hp,amount);
+            dealt+=Math.round(removed*t.p.hp);
             t.hp=Math.max(0,Math.round((t.hp-amount)*t.p.hp)/t.p.hp);
-            if(t.hp>0&&t.hp<=.5&&t.p.held==='sitrusberry'&&!t.used){t.hp+=Math.floor(t.p.hp/4)/t.p.hp;t.used=true;log(1-side,t.p.name+' ate Sitrus Berry');}
-            if(amount>0&&move.id==='fakeout'&&t.p.trait!=='innerfocus')t.skip=true;
-            if(amount>0&&['icywind','electroweb'].includes(move.id))t.slow=Math.max(.4,t.slow*.67);
+            if(t.hp>0&&t.hp<=.5&&t.p.held==='sitrusberry'&&!t.used){t.hp+=Math.floor(t.p.hp/4)/t.p.hp;t.used=true;log(defending,t.p.name+' ate Sitrus Berry');}
+            if(amount>0&&move.id==='fakeout'&&!['innerfocus','shielddust'].includes(t.p.trait)&&t.p.held!=='covertcloak')t.skip=true;
+            if(amount>0&&!['clearbody','whitesmoke','shielddust'].includes(t.p.trait)&&
+              !['covertcloak','clearamulet'].includes(t.p.held)){
+              const drop=t.p.trait==='contrary'?1:-1;
+              if(['icywind','electroweb','bulldoze'].includes(move.id))t.swift=change(t.swift,drop);
+              if(['snarl','strugglebug'].includes(move.id))t.spa=change(t.spa,drop);
+              if(move.id==='breakingswipe')t.atk=change(t.atk,drop);
+            }
             log(side,prefix+' · −'+Math.round(removed*100)+'%'+(t.hp<=0?' · out':''));
+          }
+          if(connected){
+            if(move.recoil&&!['rockhead','magicguard'].includes(mon.p.trait))
+              mon.hp=Math.max(0,mon.hp-Math.max(1,Math.round(dealt*move.recoil[0]/move.recoil[1]))/mon.p.hp);
+            if(mon.p.held==='lifeorb'&&mon.p.trait!=='magicguard')
+              mon.hp=Math.max(0,mon.hp-Math.floor(mon.p.hp/10)/mon.p.hp);
+            if(['dracometeor','overheat','leafstorm','makeitrain'].includes(move.id))
+              mon.spa=change(mon.spa,(move.id==='makeitrain'?1:2)*(mon.p.trait==='contrary'?1:-1));
+          }
+          if(['explosion','selfdestruct','mistyexplosion'].includes(move.id))mon.hp=0;
+          if(connected&&mon.hp>0&&pivots.has(move.id)&&squads[1-side].some(t=>t.hp>0)){
+            const incoming=bestReserve(side,active);
+            if(incoming){swap(side,mon,incoming);log(side,name+' pivoted to '+incoming.p.name);}
           }
         }
         for(const row of active)for(const m of row){
-          m.fresh=false;
+          if(m.taunt)m.taunt--;
+          if(m.burn&&m.p.trait!=='magicguard')m.hp=Math.max(0,m.hp-Math.floor(m.p.hp/16)/m.p.hp);
           if(m.hp>0)m.hp=Math.min(1,m.hp+Math.floor(m.p.hp/16)/m.p.hp*((m.p.held==='leftovers'?1:0)+(terrain==='Grass'&&grounded(m.p)?1:0)));
         }
         for(const i of [0,1]){

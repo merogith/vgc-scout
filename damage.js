@@ -80,7 +80,7 @@ function createDamage(E,member){
   }
   function optimize(set,rival,move,counter,f={},goal='balanced'){
     const view=s=>compare(s,rival,move,counter,f);
-    const before=view(set),{a,b,target}=before;
+    const before=view(set),{a,b}=before;
     if(!before.out||!before.incoming||before.out.unsupported||before.incoming.unsupported)
       throw Error('Select a supported attack on both sides to optimize.');
     const attack=a.moves.find(m=>m.id===move),back=b.moves.find(m=>m.id===counter);
@@ -91,25 +91,49 @@ function createDamage(E,member){
     const make=values=>[...set.slice(0,5),points(values)];
     // Factor the search by stat. Full-health outgoing rolls depend on one
     // attacking stat, returning rolls on one defense. Re-evaluate the winner.
-    const probe=Array.from({length:33},(_,n)=>view(make({[offense]:n,[defense]:n,spe:n})));
-    const canPass=probe[32].speed>target,baseHP=probe[0].a.hp;
+    const profiles=[{name:rival[5]?'Supplied spread':'Even spread',team:rival}];
+    if(f.stress&&!rival[5]){
+      const opposing=counter==='bodypress'?'def':back.physical?'atk':'spa';
+      const wall=attack.physical||['psyshock','psystrike','secretsword'].includes(move)?'def':'spd';
+      const add=(name,values)=>profiles.push({name,team:[...rival.slice(0,5),points(values)]});
+      add('Fast',{spe:32,[opposing]:32,hp:2});
+      add('Defensive',{hp:32,[wall]:32,spe:2});
+      add('Offensive',{hp:32,[opposing]:32,spe:2});
+    }
+    const cases=profiles.map(({name,team})=>{
+      const get=s=>compare(s,team,move,counter,f);
+      const probe=Array.from({length:33},(_,n)=>get(make({[offense]:n,[defense]:n,spe:n})));
+      return {name,get,probe,target:probe[0].target};
+    });
+    const first=(speed,other)=>f.room?speed<other:speed>other;
+    const canPass=cases.every(c=>first(c.probe[f.room?0:32].speed,c.target)),baseHP=cases[0].probe[0].a.hp;
     let best=-Infinity,winner,checked=0;
     const allocations=[...new Set(['hp',offense,defense,'spe'])];
     if(allocations.length===3)allocations.push(defense==='def'?'spd':'def');
     for(let i=0;i<=32;i++)for(let j=0;j<=32;j++)for(let k=Math.max(0,34-i-j);k<=Math.min(32,66-i-j);k++){
       const values={hp:i,[allocations[1]]:j,[allocations[2]]:k,[allocations[3]]:66-i-j-k};
-      const d=probe[values[defense]].incoming,x=probe[j].out,hp=baseHP+i;
-      const fast=probe[values.spe].speed>target;
-      const power=x.ko+Math.min(x.mean/b.hp,1.3)*.65;
-      const bulk=1-d.chance(hp)+1/(1+d.max/hp);
-      const score=(fast?(goal==='speed'&&canPass?20:.7):0)+power*(goal==='power'?6:1)+bulk*(goal==='bulk'?6:1)
+      const hp=baseHP+i;
+      let total=0,worst=Infinity,ahead=true;
+      for(const {probe,target} of cases){
+        const d=probe[values[defense]].incoming,x=probe[j].out;
+        const fast=first(probe[values.spe].speed,target);
+        if(!fast)ahead=false;
+        const power=x.ko+Math.min(x.mean/probe[j].b.hp,1.3)*.65;
+        const bulk=1-d.chance(hp)+1/(1+d.max/hp);
+        const value=(fast?.7:0)+power*(goal==='power'?6:1)+bulk*(goal==='bulk'?6:1);
+        total+=value;worst=Math.min(worst,value);
+      }
+      const score=.7*total/cases.length+.3*worst+(ahead&&goal==='speed'&&canPass?20:0)
         +.0001*(i+values[defense]+j)+.00002*i;
       checked++;
       if(score>best){best=score;winner=values;}
     }
     const next=make(winner);
-    return {before,after:view(next),set:next,checked,canPass};
+    return {before,after:view(next),set:next,checked,canPass,cases:cases.map(({name,get,target})=>{
+      const x=get(next);
+      return {name,target,first:first(x.speed,target),survives:x.incoming.max<x.a.hp,out:x.out,incoming:x.incoming};
+    })};
   }
-  return {damage,compare,optimize,variable};
+  return {damage,compare,optimize,variable,meta:id=>names('moves',id)};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createDamage;

@@ -1,12 +1,16 @@
 'use strict';
 const calculator={undo:null,proposal:null,models:new Map()};
+const counters=createCounters(E);
 function forecastFor(day){
   if(calculator.filter!==currentFilter){
     calculator.filter=currentFilter;
     calculator.models.clear();
   }
   const cutoff=day?.slice(0,10)||'9999-12-31';
-  if(!calculator.models.has(cutoff))calculator.models.set(cutoff,M.trainForecast(selected,cutoff));
+  if(!calculator.models.has(cutoff)){
+    const base=M.trainForecast(selected,cutoff);
+    calculator.models.set(cutoff,counters.model(selected,cutoff,data.forecast55,base));
+  }
   return calculator.models.get(cutoff);
 }
 function showForecast(){
@@ -16,10 +20,16 @@ function showForecast(){
   const scope=date?' before '+date+' UTC':' in the selected history';
   const enough=model.count>=100;
   const title=enough?(100*p).toFixed(1)+'% for you':'Limited history';
+  const band=Math.abs(p-.5)<.05?'Too close to call':(p>.5?'Your team':'Opponent')+
+    (Math.abs(p-.5)<.1?' · small edge':' · favored');
+  const source=model.counters?(model.databricks?'Databricks + roster model':'Daily matchup + roster model'):'Local roster model';
   const description=enough?'Based on '+model.count.toLocaleString('en-US')+' pairings'+scope+
     '. The model uses both rosters, moves, abilities and items. It cannot see player skill, chosen leads or point spreads. Treat close calls as even.':
     'Fewer than 100 pairings'+scope+'. Broaden the filters or choose a more recent opponent.';
-  $('rosterForecast').innerHTML='<div><small>Roster forecast</small><br><strong>'+esc(title)+'</strong></div><p>'+esc(description)+'</p>';
+  $('rosterForecast').innerHTML='<div><small>Roster forecast</small><br><strong>'+esc(title)+'</strong>'+
+    (enough?'<span class="callBand">'+esc(band)+'</span>':'')+'</div><p><b data-source="'+(model.databricks?'databricks':model.counters?'daily':'local')+'">'+
+    esc(source)+(model.through?' · through '+esc(model.through):'')+'</b><br>'+esc(description)+
+    (model.counters?' The matchup model also compares opposing species.':'')+'</p>';
 }
 const duel=()=>[lab.mine[+$('calcOwn').value],lab.theirs[+$('calcRival').value]];
 function refreshCalculator(keep=false){
@@ -91,14 +101,19 @@ function proposeSpread(){
   clearSpread();
   try{
     const goal=$('calcGoal').value;
-    const x=M.optimize(...calcInput(),goal);
+    const [set,rival,move,counter,field]=calcInput(),room=$('roomSP').checked;
+    const x=M.optimize(set,rival,move,counter,{...field,room,stress:$('stressSP').checked},goal);
     const {before,after}=x;
-    const speed=after.speed>after.target?'Moves first at equal priority':after.speed===after.target?'Speed tie':'Moves second at equal priority';
-    const warning=!x.canPass&&goal==='speed'?' Even 32 Speed points cannot pass this target. The optimizer balanced damage and bulk.':'';
+    const ahead=x.cases.filter(c=>c.first).length,survive=x.cases.filter(c=>c.survives).length;
+    const speed=(room?'In Trick Room, moves':'Moves')+' first at equal priority in '+ahead+' of '+x.cases.length+' scenarios.';
+    const warning=!x.canPass&&goal==='speed'?' No legal allocation moves first against every profile.':'';
+    const results=x.cases.map(c=>'<li><b>'+esc(c.name)+'</b><span>'+c.target+' Speed · '+
+      (c.first?'You first':c.target===after.speed?'Tie':'Rival first')+'</span><span>Deal '+rangeText(c.out)+'</span><span>Take '+rangeText(c.incoming)+'</span></li>').join('');
     const line=sample=>sample.a.hp+' HP · '+sample.speed+' Speed · deals '+rangeText(sample.out)+' · takes '+rangeText(sample.incoming);
     $('spreadResult').innerHTML='<strong>'+esc(x.set[0])+' · '+esc(x.set[5].line)+'</strong>'+
       '<p><b>Current</b> · '+line(before)+'</p><p><b>Proposed</b> · '+line(after)+'</p>'+
-      '<p>'+speed+' against '+after.target+' Speed.'+warning+'</p>'+
+      '<p>'+speed+warning+' Survives every return roll in '+survive+' of '+x.cases.length+'.</p>'+
+      '<ul class="scenarioList">'+results+'</ul>'+
       '<small>'+x.checked.toLocaleString('en-US')+' spreads tested for these attacks. Apply to update this team and reset the battle results.</small>';
     calculator.proposal=x.set;
     $('spreadActions').hidden=$('applySP').hidden=false;
@@ -108,7 +123,7 @@ for(let n=-6;n<=6;n++)$('calcStage').add(new Option((n>0?'+':'')+n,String(n),fal
 for(const id of ['calcOwn','calcRival'])$(id).onchange=()=>setAttacks();
 for(const id of ['calcMove','calcCounter','calcMega','rivalMega','calcWeather','calcTerrain','calcStage','calcSpread',
   'calcBurn','calcCrit','calcScreen','calcHelp'])$(id).onchange=showDamage;
-$('calcGoal').onchange=clearSpread;
+for(const id of ['calcGoal','stressSP','roomSP'])$(id).onchange=clearSpread;
 $('optimizeSP').onclick=proposeSpread;
 $('discardSP').onclick=clearSpread;
 $('applySP').onclick=()=>{

@@ -39,10 +39,17 @@
     check($('theirLead').options.length===6&&$('pressure').querySelectorAll('button').length===36,'matrix and leads');
     check($('damageOut').textContent.includes('HP')&&$('damageBack').textContent.includes('HP'),'doubles damage ranges');
     check($('rosterForecast').textContent.includes('forecast'),'separate forecast');
+    check($('rosterForecast').querySelector('[data-source]'),'forecast provenance');
+    check($('leadCoverage').querySelectorAll('li').length===3,'compare rival openings');
+    check($('stressSP').checked&&!$('roomSP').checked,'unknown SP scenarios');
     select('calcWeather','rain');
     const preSpread=E.exportText(lab.mine);
     $('optimizeSP').click();
     check(!$('applySP').hidden&&$('spreadResult').textContent.includes('SPs:'),'legal spread preview');
+    check($('spreadResult').querySelectorAll('li').length===(duel()[1][5]?1:4),'spread scenarios');
+    $('roomSP').click();
+    check($('applySP').hidden,'stale point suggestion');
+    $('roomSP').click();$('optimizeSP').click();
     $('applySP').click();
     check(lab.mine[Number($('calcOwn').value)][5]&&!$('undoSP').hidden,'apply optimized spread');
     $('undoSP').click();

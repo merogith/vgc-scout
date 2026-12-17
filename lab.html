@@ -41,7 +41,11 @@
 <p class="sub">KO rolls assume the attack lands and exclude survival effects such as Focus Sash. Missing spreads use 11 SP per stat. Set weather and terrain here, including entry effects. Field controls only affect this calculator.</p>
 <div class="spTools">
 <div class="row"><h3>Stat Point optimizer</h3><small>66 points · Up to 32 per stat</small></div>
-<div class="group"><select aria-label="Optimization goal" id="calcGoal"><option value="balanced">Balance offense and survival</option><option value="speed">Outspeed this opponent</option><option value="power">Prioritize damage</option><option value="bulk">Prioritize survival</option></select>
+<div class="group scenarioChecks">
+<label class="tick"><input id="stressSP" type="checkbox" checked> Test four spreads when opponent SPs are unknown</label>
+<label class="tick"><input id="roomSP" type="checkbox"> Optimize for Trick Room</label>
+</div>
+<div class="group"><select aria-label="Optimization goal" id="calcGoal"><option value="balanced">Balance offense and survival</option><option value="speed">Move first at equal priority</option><option value="power">Prioritize damage</option><option value="bulk">Prioritize survival</option></select>
 <button id="optimizeSP">Find spread</button><button id="undoSP" hidden>Undo spread</button></div>
 <div id="spreadResult" role="status"></div>
 <div class="group" id="spreadActions" hidden><button id="applySP" hidden>Apply to my team</button><button id="discardSP">Discard</button></div>
@@ -56,7 +60,8 @@
 <div class="rival"><h3>Opponent’s plan</h3><label>Bring four<select id="theirFour"></select></label><label>Lead pair<select id="theirLead"></select></label><div id="theirPicks"></div><button class="backOrder" id="theirBack" aria-pressed="false">Swap opponent’s reserves</button></div>
 </div>
 <div class="keyThreat" id="keyThreat"></div>
-<details><summary>How the four are ranked</summary><p>The model checks the strongest available attack into each opposing species and the pressure it can return. It rewards a second answer, speed control, Fake Out and redirection. The lead pair is scored separately for opening pressure and speed. Both sides are ranked against all six. An opponent’s actual picks are unknown.</p></details>
+<div id="leadCoverage" aria-live="polite"></div>
+<details><summary>How the four are ranked</summary><p>All 15 groups of four are checked against the opposing six. Each lead pair is then scored against three likely opposing pairs. The model considers one projected Mega per side, field conditions, speed control, friendly fire and reserve safety. It rewards a second viable lead. An opponent’s actual choices are unknown.</p></details>
 </section>
 <section class="panel simulator">
 <div class="row"><h2>Doubles simulation</h2><small>Experimental · fixed seed</small></div>
@@ -68,7 +73,7 @@
 <p class="sub" id="modelWarning"></p>
 <details><summary>Assumptions and omitted effects</summary>
 <p>Two leads act on each side. The next reserve fills an open slot at the following turn. The model uses base stats, move power, type matchups, same-type bonus, accuracy, priority and a random damage range. It approximates spread damage, speed changes, Fake Out, Tailwind, Trick Room, Protect, Detect, redirection and Helping Hand. Unresolved trials after 12 turns count as draws.</p>
-<p>Reserves are ranked by coverage. The first active eligible stone holder uses the team’s Mega slot. Tactical switches compare likely attacks, speed, traps, available HP and reserve resistances. Each side can make up to four tactical switches with a turn between them. Parting Shot pivots remain active with switching off. Damage uses Champions rolls. Friendly fire, many secondary effects and some moves and abilities are omitted.</p>
+<p>Switches resolve before Mega Evolution. Tactical switches consider likely hits, the reserve’s possible reply, speed, traps and HP. Each side can make up to four tactical switches with a turn between them. Pivot moves remain active with tactical switching off. Trials include spread damage to allies and same-turn speed changes. Some secondary effects, moves and abilities are omitted.</p>
 </details>
 </section>
 <section class="panel">

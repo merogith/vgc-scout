@@ -11,6 +11,9 @@ class Release(unittest.TestCase):
     def test_phase5(self):
         subprocess.run(["node","--test","test_phase5.cjs"],cwd=Path(__file__).parent,check=True,timeout=90)
 
+    def test_phase55(self):
+        subprocess.run(["node","--test","test_55.cjs"],cwd=Path(__file__).parent,check=True,timeout=90)
+
     def test_recheck_excludes_withdrawn_and_changed_events(self):
         d=dict(event(),format="M-D")
         old=entry(d,[team("anon")],[])

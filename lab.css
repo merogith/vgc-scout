@@ -86,3 +86,15 @@
 @media(max-width:780px){#calculator .labSides{gap:16px}.forecast{gap:9px}.fieldSettings{gap:9px}.damageCard strong{font-size:21px}}
 @media(max-width:420px){.duelInputs{grid-template-columns:minmax(0,1fr);gap:6px}.damageCard{padding:12px}}
 [hidden]{display:none!important}
+.callBand{display:block;width:fit-content;padding:3px 9px;margin-top:6px;border-radius:6px;font-size:12px;background:var(--ice);font-weight:650}
+.forecast p b{color:var(--ink)}
+#leadCoverage{margin:18px 0 10px}
+#leadCoverage h3{margin:0 0 5px}
+#leadCoverage ul,.scenarioList{list-style:none;padding:0;margin:10px 0}
+#leadCoverage ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#leadCoverage li{padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-size:14px;overflow-wrap:anywhere}
+#leadCoverage b{display:block;margin-top:3px;color:var(--muted)}
+#leadCoverage .good{color:#006753}
+#leadCoverage .danger{color:#96441b}
+.scenarioList li{display:grid;grid-template-columns:1fr 1.65fr 1fr 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+@media(max-width:780px){#leadCoverage ul{grid-template-columns:1fr}.scenarioList li{grid-template-columns:1fr 1fr}.spTools .scenarioChecks{gap:0;display:block}}

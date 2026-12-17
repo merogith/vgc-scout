@@ -1,0 +1,115 @@
+'use strict';
+function createDamage(E,member){
+  const calc=(typeof module==='object'?require('./calc-vendor'):loadDamageLibrary)();
+  const gen=calc.Generations.get(0),later=calc.Generations.get(9);
+  const stats=['hp','atk','def','spa','spd','spe'],labels=['HP','Atk','Def','SpA','SpD','Spe'];
+  const names=(table,id)=>gen[table].get(id)||later[table].get(id);
+  const weather={sun:'Sun',rain:'Rain',sand:'Sand',snow:'Snow'};
+  const terrain={Grass:'Grassy',Psychic:'Psychic',Electric:'Electric',Fairy:'Misty'};
+  const variable=new Set(['beatup','counter','mirrorcoat','metalburst','bide','comeuppance','fissure','guillotine','horndrill','sheercold']);
+  const health=(p,f)=>Math.max(1,Math.round(p.hp*(f??1)));
+  function combatant(p,fraction,boosts,burn,used,fainted){
+    const id=E.key(p.form),data=names('species',id==='aegislash'?'aegislashshield':id);
+    const overrides={types:p.types,baseStats:p.bases,weightkg:data?.weightkg||1};
+    const ability=names('abilities',p.trait)?.name||'No Ability';
+    return new calc.Pokemon(gen,p.form,{overrides,ability,boosts,originalCurHP:health(p,fraction),
+      status:burn?'brn':'',alliesFainted:fainted||0,evs:p.points,nature:names('natures',E.key(p.nature))?.name||'Serious',
+      item:used?'':names('items',p.held)?.name||p.item});
+  }
+  function distribution(value,hp){
+    // Multi-hit moves roll independently. Convolve counts without building 16^n arrays.
+    const lists=typeof value==='number'?[[value]]:Array.isArray(value[0])?value:[value];
+    const rolls=lists[0];
+    if(!rolls?.length||lists.some(row=>row.some(x=>!Number.isFinite(x)||x<0)))throw Error('Unsupported damage result');
+    let mass=new Map([[0,1]]);
+    for(const row of lists){
+      const combined=new Map();
+      for(const [total,prob] of mass)for(const d of row)combined.set(total+d,(combined.get(total+d)||0)+prob/row.length);
+      mass=combined;
+    }
+    const outcomes=[...mass].sort((a,b)=>a[0]-b[0]);
+    const mean=outcomes.reduce((s,[x,p])=>s+x*p,0);
+    const chance=limit=>outcomes.reduce((s,[x,p])=>s+(x>=limit?p:0),0);
+    return {rolls:lists.length===1?rolls:null,hits:lists.length,lists,min:outcomes[0][0],max:outcomes.at(-1)[0],mean,ko:chance(hp),chance};
+  }
+  // Bounded reuse across repeated opponents, lead comparisons and coach retests.
+  const identities=new WeakMap(),memo=new Map();
+  function identity(p){
+    if(!identities.has(p))identities.set(p,JSON.stringify([p.form,p.held,p.trait,p.nature,p.points]));
+    return identities.get(p);
+  }
+  function damage(a,b,move,f={}){
+    const key=identity(a)+'|'+identity(b)+'|'+move.id+'|'+JSON.stringify(f);
+    if(memo.has(key))return memo.get(key);
+    const hit=calculate(a,b,move,f);
+    if(memo.size>=12000)memo.clear();
+    memo.set(key,hit);
+    return hit;
+  }
+  function calculate(a,b,move,f){
+    const {id}=move,base=names('moves',id),hp=health(b,f.targetHP);
+    if(variable.has(id)||!base)return {...distribution(0,hp),unsupported:true};
+    const attacker=combatant(a,f.sourceHP,{atk:f.atk||0,spa:f.spa||0,def:f.sourceDef||0},f.burn,f.sourceUsed,f.fainted);
+    const defender=combatant(b,f.targetHP,{def:f.def||0,spd:f.spd||0,atk:f.targetAtk||0},false,f.targetUsed);
+    const overrides={...base,basePower:E.rules.powers[id]??base.basePower};
+    if(f.spread===false)overrides.target='normal';
+    if(id==='lastrespects')overrides.basePower=50*(1+(f.fainted||0));
+    if(id==='dragonenergy')overrides.basePower=Math.max(1,Math.floor(150*attacker.curHP()/a.hp));
+    if(id==='crushgrip')overrides.basePower=Math.max(1,Math.floor(120*hp/b.hp));
+    const attack=new calc.Move(gen,base.name,{overrides,ability:attacker.ability,item:attacker.item,isCrit:!!f.critical,
+      hits:id==='dragondarts'&&f.spread!==false?1:undefined});
+    const field=new calc.Field({gameType:'Doubles',weather:weather[f.weather],terrain:terrain[f.terrain],
+      attackerSide:{isHelpingHand:!!f.help},defenderSide:{isReflect:!!f.screen,isLightScreen:!!f.screen}});
+    const output=calc.calculate(gen,attacker,defender,attack,field);
+    return distribution(output.damage,hp);
+  }
+  const boosts={swiftswim:'rain',chlorophyll:'sun',slushrush:'snow',sandrush:'sand'};
+  const speed=(p,f)=>p.speed*(boosts[p.trait]&&boosts[p.trait]===f.weather?2:1);
+  function points(values){
+    const pairs=stats.map((s,i)=>[s,values[s],labels[i]]).filter(x=>x[1]);
+    return {line:'SPs: '+pairs.map(([,n,label])=>n+' '+label).join(' / '),
+      values:Object.fromEntries(pairs.map(([k,n])=>[k,n]))};
+  }
+  const form=(m,mega)=>mega&&m.evolved?m.evolved:m;
+  function compare(set,rival,move,counter,f={}){
+    const a=form(member(set),f.mega),b=form(member(rival),f.rivalMega);
+    const out=a.moves.find(m=>m.id===move),back=b.moves.find(m=>m.id===counter);
+    return {a,b,speed:speed(a,f),target:speed(b,f),
+      out:out?damage(a,b,out,f):null,
+      incoming:back?damage(b,a,back,{weather:f.weather,terrain:f.terrain,spread:f.spread}):null};
+  }
+  function optimize(set,rival,move,counter,f={},goal='balanced'){
+    const view=s=>compare(s,rival,move,counter,f);
+    const before=view(set),{a,b,target}=before;
+    if(!before.out||!before.incoming||before.out.unsupported||before.incoming.unsupported)
+      throw Error('Select a supported attack on both sides to optimize.');
+    const attack=a.moves.find(m=>m.id===move),back=b.moves.find(m=>m.id===counter);
+    const offense=move==='bodypress'?'def':attack.physical?'atk':'spa';
+    const defense=back.physical||['psyshock','psystrike','secretsword'].includes(counter)?'def':'spd';
+    if(['gyroball','electroball','foulplay','finalgambit','endeavor','superfang','naturesmadness','ruination'].some(id=>id===move||id===counter))
+      throw Error('Choose a different attack. This move couples damage to HP, Speed or the opposing Attack stat.');
+    const make=values=>[...set.slice(0,5),points(values)];
+    // Factor the search by stat. Full-health outgoing rolls depend on one
+    // attacking stat, returning rolls on one defense. Re-evaluate the winner.
+    const probe=Array.from({length:33},(_,n)=>view(make({[offense]:n,[defense]:n,spe:n})));
+    const canPass=probe[32].speed>target,baseHP=probe[0].a.hp;
+    let best=-Infinity,winner,checked=0;
+    const allocations=[...new Set(['hp',offense,defense,'spe'])];
+    if(allocations.length===3)allocations.push(defense==='def'?'spd':'def');
+    for(let i=0;i<=32;i++)for(let j=0;j<=32;j++)for(let k=Math.max(0,34-i-j);k<=Math.min(32,66-i-j);k++){
+      const values={hp:i,[allocations[1]]:j,[allocations[2]]:k,[allocations[3]]:66-i-j-k};
+      const d=probe[values[defense]].incoming,x=probe[j].out,hp=baseHP+i;
+      const fast=probe[values.spe].speed>target;
+      const power=x.ko+Math.min(x.mean/b.hp,1.3)*.65;
+      const bulk=1-d.chance(hp)+1/(1+d.max/hp);
+      const score=(fast?(goal==='speed'&&canPass?20:.7):0)+power*(goal==='power'?6:1)+bulk*(goal==='bulk'?6:1)
+        +.0001*(i+values[defense]+j)+.00002*i;
+      checked++;
+      if(score>best){best=score;winner=values;}
+    }
+    const next=make(winner);
+    return {before,after:view(next),set:next,checked,canPass};
+  }
+  return {damage,compare,optimize,variable};
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=createDamage;

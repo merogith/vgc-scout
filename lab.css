@@ -56,3 +56,33 @@
 #leadResults button[aria-pressed=true]{background:#eff5ff;color:var(--blue)}
 #leadResults b{font-size:13px;white-space:nowrap}
 #leadResults i{position:absolute;height:4px;left:0;bottom:0;background:#2355ce}
+.forecast{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.forecast strong{color:var(--blue);font:700 25px var(--display)}
+.forecast div{min-width:145px}
+.forecast p{flex:1 1 270px;font-size:14px}
+#calculator .sub{font-size:14px;margin:9px 0 16px}
+.duelInputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#calculator label,.tick{font-size:13px;font-weight:600;color:var(--muted)}
+#calculator label select{display:block;width:100%;margin-top:5px;text-overflow:ellipsis}
+.tick{display:flex;align-items:center;gap:7px;cursor:pointer;margin:9px 0}
+.tick input{width:16px;height:16px;accent-color:var(--blue);margin:0}
+#calculator .labSides>div{display:flex;flex-direction:column;min-width:0}
+.damageCard{border-radius:10px;padding:15px 16px;color:var(--team);background:var(--tint);margin-top:auto;overflow-wrap:anywhere}
+.damageCard strong{font:700 24px var(--display);letter-spacing:-.7px}
+.damageCard p,.damageCard summary{font-size:13px}
+.damageCard .rangeLine{height:8px;position:relative;background:#fff;margin:12px 0 8px;border-radius:4px;overflow:hidden}
+.rangeLine i{height:100%;position:absolute;background:var(--team);left:0}
+.rangeLine i:first-child{opacity:.35}
+.duelInputs{margin-bottom:10px}
+.fieldSettings{margin:14px 0 0;gap:16px;align-items:end}
+.fieldSettings select{min-width:105px}
+.spTools{padding-top:16px;border-top:1px solid var(--line)}
+.spTools .group{margin-top:12px}
+#optimizeSP,#applySP{background:var(--blue);color:white;border-color:var(--blue)}
+#spreadResult:not(:empty){border-radius:9px;background:var(--ice);padding:15px;margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+#spreadResult p{margin:6px 0}
+#spreadResult strong{font-size:16px}
+.simulator .tick{margin-bottom:16px}
+@media(max-width:780px){#calculator .labSides{gap:16px}.forecast{gap:9px}.fieldSettings{gap:9px}.damageCard strong{font-size:21px}}
+@media(max-width:420px){.duelInputs{grid-template-columns:minmax(0,1fr);gap:6px}.damageCard{padding:12px}}
+[hidden]{display:none!important}

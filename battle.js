@@ -157,6 +157,8 @@ async function runBattle(){
 }
 function openBattle(row,opening){
   const rival=row.sheet;
+  lab.rivalDate=rival.event.date;
+  $('autoSwitch').checked=true;
   lab.theirs=rival.mons;lab.customRival=true;$('opponent').selectedIndex=-1;
   $('rivalOrigin').innerHTML='Battle test · #'+rival.place+' · <a target="_blank" rel="noopener" href="'+url(rival.event)+'">'+esc(rival.event.name)+' ↗</a>';
   $('trialCount').value=String(battle.result.count);

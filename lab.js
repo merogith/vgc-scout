@@ -26,6 +26,7 @@ function loadOpponent(){
   const p=lab.presets[Number($('opponent').value)];
   if(!p){lab.theirs=[];$('rivalOrigin').textContent='No valid sheet. Paste an opponent or broaden the filters.';return;}
   lab.theirs=p.s.mons;
+  lab.rivalDate=p.s.event.date;
   $('rivalOrigin').innerHTML='One submitted set of six · <a target="_blank" rel="noopener" href="'+url(p.s.event)+'">'+esc(shortDate(p.s.event.date))+' standings ↗</a>';
 }
 function loadOwn(){
@@ -52,18 +53,18 @@ function enterLab(){
   const builder=JSON.stringify([core,[...chosenSets.values()],$('strategy').value]);
   const signature=JSON.stringify([currentFilter,builder]);
   if(lab.signature===signature&&lab.report)return;
-  const saved=lab.customRival?lab.theirs:null;
+  const saved=lab.customRival?lab.theirs:null,savedDate=lab.rivalDate;
   if(!lab.customOwn||lab.builder!==builder)loadOwn();
   lab.builder=builder;
   lab.signature=signature;
   tournamentOpponents();
   if(saved){
-    lab.theirs=saved;$('opponent').selectedIndex=-1;
+    lab.theirs=saved;lab.rivalDate=savedDate;$('opponent').selectedIndex=-1;
     $('rivalOrigin').textContent='Pasted opponent · previous sets kept.';
   }
   refreshLab();
 }
-function refreshLab(){
+function refreshLab(keepCalc=false){
   showSets('ownSet',lab.mine);showSets('rivalSet',lab.theirs);
   lab.report=null;$('labStatus').textContent='';
   try{
@@ -79,7 +80,7 @@ function refreshLab(){
     plans.forEach((p,i)=>el.add(new Option((i+1)+' · '+p.four.map(n=>team[n].name).join(' / '),String(i))));
     updateLeads(side);
   }
-  drawPressure();previewPlan();
+  drawPressure();previewPlan();refreshCalculator(keepCalc);
 }
 function sideInfo(side){
   const r=lab.report,ours=side==='our';
@@ -99,21 +100,20 @@ function updateLeads(side){
 function previewPlan(){
   lab.epoch++;$('trials').textContent='';$('simulate').disabled=false;
   lab.round++;$('leadResults').textContent='';$('compareLeads').disabled=false;
-  const r=lab.report,omitted=[],estimates=[],passive=[];
+  const r=lab.report,omitted=[],passive=[];
   for(const side of ['our','their']){
     const {team,ordered}=sideInfo(side);
     const chosen=ordered.map(i=>team[i]);
     const line=(name,rows)=>'<div class="pickLine"><span>'+name+'</span><b>'+rows.map(p=>esc(p.name)).join(' + ')+'</b></div>';
     $(side+'Picks').innerHTML=line('Lead',chosen.slice(0,2))+line('Reserves · first to last',chosen.slice(2));
     for(const p of chosen){
-      omitted.push(...p.skipped);estimates.push(...p.estimated);
+      omitted.push(...p.skipped);
       if(!p.moves.length)passive.push(p.name);
     }
   }
   const names=a=>[...new Set(a)].join(', ');
   const flags=['Base forms in the matrix. Trials use one eligible Mega per side, selected abilities and items, natures and supplied spreads. Missing spreads assume 11 points per stat.'];
   if(omitted.length)flags.push('Moves omitted · '+names(omitted)+'.');
-  if(estimates.length)flags.push('Assumed power of 65 · '+names(estimates)+'.');
   if(passive.length)flags.push('No modeled attack · '+names(passive)+'.');
   $('modelWarning').textContent=flags.join(' ');
   const own=sideInfo('our'),other=sideInfo('their'),answers=[];
@@ -158,6 +158,7 @@ for(const side of ['our','their']){
 }
 $('opponent').onchange=()=>{lab.customRival=false;loadOpponent();refreshLab();};
 $('trialCount').onchange=previewPlan;
+$('autoSwitch').onchange=previewPlan;
 $('fromBuilder').onclick=()=>{loadOwn();refreshLab();};
 $('saveBuilder').onclick=()=>{
   applyRoster(lab.mine.map(m=>m[0]),lab.mine,'Matchup team');
@@ -176,7 +177,7 @@ $('labApply').onclick=()=>{
     const edited=M.parse($('labPaste').value,fit());
     lab[lab.editing]=edited;
     if(lab.editing==='mine'){lab.customOwn=true;lab.example=false;}
-    if(lab.editing==='theirs'){lab.customRival=true;$('opponent').selectedIndex=-1;}
+    if(lab.editing==='theirs'){lab.rivalDate=null;lab.customRival=true;$('opponent').selectedIndex=-1;}
     $(lab.editing==='mine'?'ownOrigin':'rivalOrigin').textContent='Pasted roster · missing moves filled from the selected sample.';
     $('labModal').close();refreshLab();
     if(location.hash==='#battles')enterBattle();
@@ -188,11 +189,11 @@ $('simulate').onclick=()=>{
   setTimeout(()=>{
     if(epoch!==lab.epoch)return;
     try{
-      const r=M.simulate(lab.report,sideInfo('our').ordered,sideInfo('their').ordered,count);
+      const r=M.simulate(lab.report,sideInfo('our').ordered,sideInfo('their').ordered,count,182,{switching:$('autoSwitch').checked});
       const pct=n=>(100*n/count).toFixed(1)+'%';
       box.innerHTML='<div class="scoreline"><strong>You · '+r.wins+' wins ('+pct(r.wins)+')</strong><span>'+r.draws+' draws</span><strong>Opponent · '+r.losses+' wins ('+pct(r.losses)+')</strong></div>'+
         '<div class="outcomes"><span style="width:'+pct(r.wins)+'"></span><span style="width:'+pct(r.draws)+'"></span><span style="width:'+pct(r.losses)+'"></span></div>'+
-        '<small>'+count+' trials · '+(r.turns/count).toFixed(1)+' turns on average · seed '+r.seed+'</small>'+
+        '<small>'+count+' trials · '+(r.turns/count).toFixed(1)+' turns on average · '+r.switches+' tactical switches in total · seed '+r.seed+'</small>'+
         '<details><summary>First simulation · turn log</summary><ol>'+r.trace.map(t=>'<li>Turn '+t.turn+' · '+t.remaining.join(' vs ')+' left'+t.notes.map(n=>'<small>'+esc(n)+'</small>').join('')+'</li>').join('')+'</ol></details>';
     }catch(e){box.textContent=e.message;}
     finally{$('simulate').disabled=false;}
@@ -206,7 +207,7 @@ $('compareLeads').onclick=async()=>{
       box.textContent='Comparing lead pair '+(i+1)+' of 6…';
       await new Promise(resolve=>setTimeout(resolve,12));
       if(id!==lab.round)return;
-      rows.push(M.tryLead(lab.report,own.plan,i,other.ordered,own.reversed));
+      rows.push(M.tryLead(lab.report,own.plan,i,other.ordered,own.reversed,{switching:$('autoSwitch').checked}));
     }
     rows.sort((a,b)=>b.wins-a.wins||a.losses-b.losses);
     box.innerHTML='<h3>Lead comparison</h3><p>100 trials per pair against the same opponent plan. Results show wins, losses and draws. Small gaps can be random. Select a pair to use it.</p>'+

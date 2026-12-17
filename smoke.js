@@ -37,6 +37,17 @@
     $('labLink').click();await wait(180);
     check(!$('labPane').hidden&&$('ourFour').options.length===15,'fours');
     check($('theirLead').options.length===6&&$('pressure').querySelectorAll('button').length===36,'matrix and leads');
+    check($('damageOut').textContent.includes('HP')&&$('damageBack').textContent.includes('HP'),'doubles damage ranges');
+    check($('rosterForecast').textContent.includes('forecast'),'separate forecast');
+    select('calcWeather','rain');
+    const preSpread=E.exportText(lab.mine);
+    $('optimizeSP').click();
+    check(!$('applySP').hidden&&$('spreadResult').textContent.includes('SPs:'),'legal spread preview');
+    $('applySP').click();
+    check(lab.mine[Number($('calcOwn').value)][5]&&!$('undoSP').hidden,'apply optimized spread');
+    $('undoSP').click();
+    check(E.exportText(lab.mine)===preSpread,'undo spread');
+    select('calcWeather','');
     const orderOriginal=sideInfo('our').ordered;
     $('ourBack').click();
     check(sideInfo('our').ordered[2]===orderOriginal[3],'reserve control');
@@ -44,6 +55,10 @@
     check(document.documentElement.scrollWidth<=innerWidth+1,'matchup overflow');
     $('simulate').click();await wait(500);
     check($('trials').textContent.includes('100 trials'),'trial results');
+    check($('trials').textContent.includes('switches'),'tactical switches');
+    $('autoSwitch').click();
+    check(!$('trials').textContent,'switch setting invalidates results');
+    $('autoSwitch').click();
     $('compareLeads').click();await wait(1500);
     check($('leadResults').querySelectorAll('button').length===6,'compare lead pairs');
     select('ourFour','1');

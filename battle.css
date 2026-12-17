@@ -1,4 +1,10 @@
 #battlePane{overflow-wrap:anywhere}
+.backOrder{margin-top:10px;font-size:13px;color:var(--team)}
+.backOrder[aria-pressed=true]{background:var(--tint);border-color:var(--team)}
+.validation,.limits{font-size:14px;padding:13px 15px;line-height:1.55;border-left:3px solid #00786b;background:#e8f7f3;margin:10px 0 16px}
+.validation p{color:#2c5555;margin-top:5px}
+.validation details{margin-top:6px}
+.limits{margin-top:-10px;border-color:#bf591b;background:#fff6e8;color:#714018}
 .battleSetup,.battleBody,.seriesScore{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
 .battleTeam{border-radius:15px;background:#1946ca;color:white;padding:22px 25px;min-width:0}
 .battleTeam p,.battleTeam summary{color:#e1ebff;font-size:14px;margin-top:8px}

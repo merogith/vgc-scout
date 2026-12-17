@@ -14,8 +14,8 @@
 <div class="row"><h2>Bring four</h2><small>15 combinations · 6 possible leads each</small></div>
 <p class="sub">Option 1 is the model’s pick. Change either side to test another plan.</p>
 <div class="labSides">
-<div class="you"><h3>Your plan</h3><label>Bring four<select id="ourFour"></select></label><label>Lead pair<select id="ourLead"></select></label><div id="ourPicks"></div></div>
-<div class="rival"><h3>Opponent’s plan</h3><label>Bring four<select id="theirFour"></select></label><label>Lead pair<select id="theirLead"></select></label><div id="theirPicks"></div></div>
+<div class="you"><h3>Your plan</h3><label>Bring four<select id="ourFour"></select></label><label>Lead pair<select id="ourLead"></select></label><div id="ourPicks"></div><button class="backOrder" id="ourBack" aria-pressed="false">Swap your reserves</button></div>
+<div class="rival"><h3>Opponent’s plan</h3><label>Bring four<select id="theirFour"></select></label><label>Lead pair<select id="theirLead"></select></label><div id="theirPicks"></div><button class="backOrder" id="theirBack" aria-pressed="false">Swap opponent’s reserves</button></div>
 </div>
 <div class="keyThreat" id="keyThreat"></div>
 <details><summary>How the four are ranked</summary><p>The model checks the strongest available attack into each opposing species and the pressure it can return. It rewards a second answer, speed control, Fake Out and redirection. The lead pair is scored separately for opening pressure and speed. Both sides are ranked against all six. An opponent’s actual picks are unknown.</p></details>
@@ -29,7 +29,7 @@
 <p class="sub" id="modelWarning"></p>
 <details><summary>Assumptions and omitted effects</summary>
 <p>Two leads act on each side. The next reserve fills an open slot at the following turn. The model uses base stats, move power, type matchups, same-type bonus, accuracy, priority and a random damage range. It approximates spread damage, speed changes, Fake Out, Tailwind, Trick Room, Protect, Detect, redirection and Helping Hand. Unresolved trials after 12 turns count as draws.</p>
-<p>The model omits manual switches, Mega Evolution, Stat Points, natures, items, ability effects, weather, terrain, friendly fire, most status and secondary effects, and exact damage rolls. Nonstandard damage moves may use a placeholder power. Item and ability names are shown for reference. It does not validate team legality. Identical inputs reproduce the same trials.</p>
+<p>Reserves are ranked by coverage, independent of paste order. The first active eligible stone holder uses the team’s Mega slot. Common field, screen, ability and item effects are approximated. Parting Shot pivots to the next reserve. Manual switches, friendly fire, some effects and exact damage rolls remain outside this model. Nonstandard damage moves may use a placeholder power.</p>
 </details>
 </section>
 <section class="panel">
@@ -41,5 +41,5 @@
 </div>
 </div>
 <dialog id="labModal"><div class="row"><h2 id="labPasteTitle">Paste six</h2><button class="close" aria-label="Close">×</button></div>
-<p>Use six comma-separated names or Showdown sets separated by blank lines. Here, pasted moves are used. Names without moves use the most frequent individual set in this sample. Review the sets before testing.</p>
+<p>Use six comma-separated names or Showdown sets separated by blank lines. Add a spread such as “SPs: 32 SpA / 32 Spe / 2 HP”. Missing moves use a tournament example or a provisional set. M-D roster, items, abilities, learnsets and point caps are checked. Inspect the result before playing.</p>
 <textarea id="labPaste" aria-label="Matchup team"></textarea><p id="labError" role="alert"></p><button class="primary" id="labApply">Use these six</button></dialog>

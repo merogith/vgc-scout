@@ -8,7 +8,7 @@ const sheets=events.flatMap(event=>event.sheets.map(s=>({...s,event})));
 const model=E.train(sheets);
 const sets=names=>names.map(name=>model.options.get(name)[0].m);
 const own=sets(['Heatran','Rillaboom','Regieleki','Froslass','Primarina','Sneasler']);
-const enemy=sets(['Whimsicott','Regidrago','Garchomp','Salamence','Incineroar','Farigiraf']);
+const enemy=M.parse('Whimsicott, Regidrago, Garchomp, Salamence, Incineroar, Farigiraf',model);
 const team=sets(['Garchomp','Sneasler','Rillaboom','Talonflame','Regieleki','Incineroar']);
 const row=(id,players,place,mons)=>({event:{id,date:'2026-12-10',players},place,mons});
 const fixture=[

@@ -1,11 +1,12 @@
 'use strict';
 // A browser-local recommender. Fit frequencies from the current tournament selection.
-function createEngine({dex,chart}) {
+function createEngine({dex,chart},rules=require('./regulation.json')) {
   const key=s=>String(s||'').toLowerCase().replace(/♀/g,'f').replace(/♂/g,'m').replace(/[^a-z0-9]/g,'');
   const lookup=new Map();
   function species(n){
     if(lookup.has(n))return lookup.get(n);
-    let id=key(n);
+    let id=key(String(n).replace(/\\u2019/g,''));
+    if(id==='floette')id='floetteeternal';
     for(const [a,b] of Object.entries({alolan:'alola',hisuian:'hisui',galarian:'galar'}))
       if(id.startsWith(a))id=id.slice(a.length)+b;
     if(id.endsWith('rotom')&&id!=='rotom')id='rotom'+id.slice(0,-5);
@@ -14,7 +15,8 @@ function createEngine({dex,chart}) {
       paldeantaurosaquabreed:'taurospaldeaaqua',
       paldeantauroscombatbreed:'taurospaldeacombat',lycanrocmidday:'lycanroc',
       lowkeytoxtricity:'toxtricitylowkey',basculegionm:'basculegion',indeedeem:'indeedee'})[id]||id;
-    const value=Object.hasOwnProperty.call(dex,id)?dex[id]:null;
+    let value=Object.hasOwnProperty.call(dex,id)?dex[id]:null;
+    if(value&&value[0].includes('\\u2019'))value=[value[0].replace(/\\u2019/g,'’'),value[1],value[2]];
     lookup.set(n,value);
     return value;
   }
@@ -97,6 +99,39 @@ function createEngine({dex,chart}) {
     if(has('helpinghand'))r.push('Helping Hand');
     return r;
   }
+  const formId=n=>key(species(n)?.[0]);
+  const natures=new Set('Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky'.toLowerCase().split(' '));
+  const items=new Set(rules.items);
+  function invalid([name,item,ability,nature,moves]){
+    const form=rules.forms[formId(name)];
+    if(!form)return name+' is outside the M-D roster.';
+    if(item&&!items.has(key(item)))return 'Unknown or ineligible M-D item · '+item;
+    if(ability&&!form[0].includes(key(ability)))return 'Invalid ability for '+name+' · '+ability;
+    if(nature&&!natures.has(nature.toLowerCase()))return 'Invalid nature · '+nature;
+    if(!moves.length||moves.length>4)return 'Choose one to four moves for '+name+'.';
+    const ids=moves.map(key);
+    if(new Set(ids).size!==ids.length)return 'Duplicate move on '+name+'.';
+    const bad=ids.findIndex(m=>!form[1].includes(m));
+    if(bad!==-1)return name+' cannot use '+moves[bad]+' in the Champions reference.';
+    return '';
+  }
+  function provisional(n){
+    const data=rules.defaults[formId(n)];
+    return data?[n,'',data[0],'Serious',data[1]]:null;
+  }
+  function sheetIssue(sets){
+    if(sets.length!==6)return 'Choose a full six to test.';
+    const speciesIds=new Set(),held=new Set();
+    for(const m of sets){
+      const problem=invalid(m);
+      if(problem)return problem;
+      const id=species(m[0])[2],item=key(m[1]);
+      if(speciesIds.has(id))return 'Duplicate species · '+m[0];
+      if(item&&held.has(item))return 'Duplicate held item · '+m[1];
+      speciesIds.add(id);held.add(item);
+    }
+    return '';
+  }
   function train(sheets){
     const counts=new Map(),pairs=new Map(),sets=new Map(),rosters=[];
     for(const t of sheets){
@@ -108,7 +143,7 @@ function createEngine({dex,chart}) {
         if(!pairs.has(n)){pairs.set(n,new Map());sets.set(n,new Map());}
         const row=pairs.get(n);
         for(const other of roster)if(other!==n)row.set(other,(row.get(other)||0)+1);
-        if(!m[2]||!m[3]||!m[4]?.length)continue;
+        if(!m[2]||!m[3]||!m[4]?.length||invalid(m))continue;
         const moves=m[4].map(key);
         const transform=key(n)==='ditto'&&moves.length===1&&moves[0]==='transform';
         if(!transform&&(moves.length!==4||new Set(moves.filter(Boolean)).size!==4))continue;
@@ -166,7 +201,11 @@ function createEngine({dex,chart}) {
     const empty={names:[],sets:[],items:new Set(),tools:new Set(),sources:[],score:0,notes:[]};
     function options(n){
       const supplied=pinned.get(n);
-      return supplied?[{m:supplied,roles:roles(supplied),freq:1,source:null}]:(model.options.get(n)||[]);
+      if(supplied)return [{m:supplied,roles:roles(supplied),freq:1,source:null}];
+      const observed=model.options.get(n)||[];
+      if(observed.length)return observed;
+      const m=provisional(n);
+      return m?[{m,roles:roles(m),freq:1,source:null,provisional:true}]:[];
     }
     function add(b,n,o,score,note){
       const items=new Set(b.items);if(key(o.m[1]))items.add(key(o.m[1]));
@@ -184,7 +223,8 @@ function createEngine({dex,chart}) {
           const id=item+(plan?'#style':'');
           if(b.items.has(item)||seen.has(id))continue;
           seen.add(id);
-          next.push(add(b,name,o,Math.log(o.freq)*.12+(plan?4:0),pinned.has(name)?'Set kept':'Species kept · suggested set'));
+          next.push(add(b,name,o,Math.log(o.freq)*.12+(plan?4:0),pinned.has(name)?'Set kept':
+            o.provisional?'Provisional set · no observed set, check ability, item and moves':'Species kept · suggested set'));
         }
       }
       beam=next.sort((a,b)=>b.score-a.score).slice(0,16);
@@ -259,7 +299,7 @@ function createEngine({dex,chart}) {
   }
   function suggest(model,roster,mode,replace='',current=new Map()){
     const slot=roster.indexOf(replace);
-    if(slot<0)return build(model,roster,mode);
+    if(slot<0)return build(model,roster,mode,'',roster.length<6?current:new Map());
     const kept=roster.filter(n=>n!==replace);
     const results=build(model,kept,mode,replace,current);
     for(const result of results){
@@ -271,11 +311,13 @@ function createEngine({dex,chart}) {
     return results;
   }
   function exportText(sets){
-    return sets.map(([n,item,ability,nature,moves])=>[
+    return sets.map(([n,item,ability,nature,moves,points])=>[
       (species(n)?.[0]||n)+(item?' @ '+item:''),ability?'Ability: '+ability:'',
+      points?.line||'',
       nature?nature+' Nature':'',...moves.filter(Boolean).map(m=>'- '+m)
     ].filter(Boolean).join('\n')).join('\n\n');
   }
-  return {key,species,mult,defense,types,days,share,aggregate,movers,roles,train,build,suggest,exportText,trade,regulation};
+  return {key,species,mult,defense,types,days,share,aggregate,movers,roles,train,build,suggest,exportText,trade,regulation,
+    rules,invalid,provisional,formId,sheetIssue};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createEngine;

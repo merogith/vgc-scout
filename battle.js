@@ -9,7 +9,7 @@ function battleBusy(value){
   battle.running=value;
   $('stopBattle').hidden=!value;
   $('runBattle').hidden=value;
-  $('runBattle').disabled=value||!battle.field.length||lab.example;
+  $('runBattle').disabled=value||!battle.field.length||lab.example||!!E.sheetIssue(lab.mine||[]);
   for(const id of ['battlePaste','battleBuilder','keepBattle','undoBattle'])$(id).disabled=value;
 }
 function clearBattle(){
@@ -36,9 +36,9 @@ function enterBattle(){
   battle.field=series.select(sheets,$('battlePool').value,Number($('battleLimit').value));
   battleBusy(false);
   const n=battle.field.length;
-  $('battleProgress').textContent=lab.example?'Paste six or adjust your picks to test your own team.':
+  $('battleProgress').textContent=E.sheetIssue(lab.mine)||(lab.example?'Paste six or adjust your picks to test your own team.':
     !n?'No complete sheets with those finishes. Try Top 8 or broaden the event filters.':
-    n+' opponent'+(n===1?'':'s')+' · '+n*battleCount()+' simulations, plus AI comparisons';
+    n+' opponent'+(n===1?'':'s')+' · '+n*battleCount()+' simulations, plus AI comparisons');
   renderField();
 }
 function renderField(){
@@ -72,10 +72,15 @@ function renderScore(){
   const r=battle.result;
   $('battleScore').innerHTML='<div class="seriesScore"><div><h2>'+pct(r.wins,r.total)+' simulated wins</h2><p>'+
     r.total+' simulations across '+r.rows.length+' team'+(r.rows.length===1?'':'s')+'</p></div><div><div class="scoreline"><strong>'+
-    r.wins+' wins</strong><span>'+r.draws+' draws</span><strong>'+r.losses+' losses</strong></div>'+battleBar(r,r.total)+'</div></div>';
+    r.wins+' wins</strong><span>'+r.draws+' draws</span><strong>'+r.losses+' losses</strong></div>'+battleBar(r,r.total)+'</div></div>'+
+    '<div class="limits"><b>Practice estimate</b> · '+r.rows.filter(x=>x.omitted.length||x.estimated.length).length+' of '+r.rows.length+
+    ' matchups omit moves or estimate power. Even a 100% score can miss the tournament winner. Expand each lead for details.</div>';
   $('advicePanel').hidden=false;
   $('battleCoach').textContent='Checking lead pairs and alternative sets…';
   renderField();
+}
+function describeValidation(sheet){
+  return '<a href="'+url(sheet.event)+'" target="_blank" rel="noopener">'+esc(sheet.event.name)+' · #'+sheet.place+'</a><br>'+sheet.mons.map(m=>esc(m[0])).join(' / ');
 }
 function renderAdvice(){
   const r=battle.result,a=battle.advice,hard=r.rows[0],lead=a.lead;
@@ -92,7 +97,8 @@ function renderAdvice(){
       (c.trade.lost.length?'New gaps against '+esc(c.trade.lost.join(', '))+'. ':'')+
       (c.lost.length?'Loses '+esc(c.lost.join(', '))+'.':'');
     return '<article class="change"><h3>'+title+'</h3><div class="gain">'+pct(r.wins,r.total)+' → '+pct(r.wins+c.delta,r.total)+
-      ' · +'+c.delta+' wins</div><p>'+esc(c.note)+'</p><p>Biggest gain · +'+gains.delta+' wins against '+describe(gains)+'.</p>'+
+      ' · +'+c.delta+' wins</div><p><b>Second test</b> · '+a.validation.wins+' → '+(a.validation.wins+c.validationDelta)+' wins in '+a.validation.total+
+      ' trials</p><p>'+esc(c.note)+'</p><p>Biggest gain · +'+gains.delta+' wins against '+describe(gains)+'.</p>'+
       '<p>'+(cost.delta<0?'Trade-off · '+(-cost.delta)+' fewer wins against '+describe(cost)+'.':'No opponent cost wins in this test.')+
       ' '+effects+'</p><details><summary>Compare sets and results</summary><p>Current · '+esc(r.team[c.slot][4].join(' / '))+
       '</p><p>Suggested · '+esc([item,ability,nature].filter(Boolean).join(' · '))+'<br>'+esc(moves.join(' / '))+'</p>'+
@@ -101,7 +107,10 @@ function renderAdvice(){
         (x.delta>0?'+':'')+x.delta+'</b></div>').join('')+'</details><button data-change="'+index+'">Apply and retest</button></article>';
   }).join('');
   $('battleCoach').innerHTML='<p class="sub">'+a.screened+' changes screened · '+a.checked+' retested against the full field. Each option changes one slot.</p>'+
-    (suggestions||'<p class="noGain">'+(a.checked?'None of the changes improved total wins. Keep your six and review the hardest matchup.':'No compatible change found. Check for duplicate items or broaden the filters.')+'</p>')+
+    '<div class="validation"><b>'+(a.independent?'Checked on '+a.validation.rows.length+' additional roster'+(a.validation.rows.length===1?'':'s'):'Limited evidence · same opponents, new seed')+
+    '</b><p>Requires at least '+a.minimum+' extra wins here and a gain in the second test. This threshold is a screening rule.</p>'+
+    '<details><summary>Second test opponents</summary>'+a.validation.rows.map(x=>'<p>'+describeValidation(x.sheet)+'</p>').join('')+'</details></div>'+
+    (suggestions||'<p class="noGain">'+(a.checked?'No change cleared both checks. Keep your six and review the hardest matchup.':'No compatible change found. Check for duplicate items or broaden the filters.')+'</p>')+
     '<article class="change"><h3>Opening against '+esc(hard.sheet.event.name)+'</h3><p>'+line+'</p>'+
     '<p>Watch '+esc(hard.sheet.mons[hard.threat][0])+'. It has the strongest response to your four in the attack comparison.</p>'+
     '<button data-opening>Inspect this lead</button></article><article class="change"><h3>How often each pick made the four</h3>'+
@@ -135,7 +144,8 @@ async function runBattle(){
     const result=await processBattle(series.run(lab.mine,battle.field,battleCount()),epoch,'Testing opponent ');
     if(epoch!==battle.epoch)return;
     battle.result=result;renderScore();
-    const advice=await processBattle(series.coach(fit(),result),epoch);
+    const holdout=series.reserve(sheets,battle.field,$('battlePool').value);
+    const advice=await processBattle(series.coach(fit(),result,holdout),epoch);
     if(epoch!==battle.epoch)return;
     battle.advice=advice;renderAdvice();
     $('battleProgress').textContent='Complete · '+result.total+' simulations and '+advice.checked+' full retests';

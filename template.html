@@ -155,7 +155,7 @@ __SCOUT_BATTLEHTML__
 <p>The recommender learns partner frequencies from the selected teams using smoothed naïve Bayes. It compares possible lineups for defensive coverage, support moves and the chosen strategy. It can combine sets from different players. Validate moves, items and Stat Points before use.</p>
 <p>Base stats, types and move attributes are derived from <a target="_blank" rel="noopener" href="https://github.com/smogon/pokemon-showdown/tree/master/data">Pokémon Showdown</a>. <a href="https://github.com/merogith/vgc-scout/blob/main/SHOWDOWN-LICENSE.txt" target="_blank" rel="noopener">MIT license</a></p>
 <div id="list"></div><p>Field usage counts distinct team entries with six named Pokémon. Top 8 counts entries with a recorded placing of 1–8. Decisive results require two known sheets and a winner. Matches where both sides have the selected core are excluded from its record. An event with mixed round types is excluded from the best-of-three filter.</p><p>Entries are weighted equally, so large events count more. Sheets do not establish lead pairs, the four brought, or stat spreads. This report works offline and never sends your roster to a server.</p></dialog>
-<dialog id="importBox"><div class="row"><h2>Paste team</h2><button class="close" aria-label="Close">×</button></div><p>Paste six Showdown sets separated by blank lines to keep moves, items, abilities and natures. Missing movesets use tournament examples. Stat spreads are ignored. For a partial team, paste up to six names from the sample, separated by commas. Partial imports keep species only.</p><textarea id="paste" aria-label="Team text" placeholder="Heatran, Rillaboom"></textarea><div id="error" role="alert"></div><button class="primary" id="apply">Use these Pokémon</button></dialog>
+<dialog id="importBox"><div class="row"><h2>Paste team</h2><button class="close" aria-label="Close">×</button></div><p>Paste one to six Showdown sets separated by blank lines or names separated by commas. Keep items, abilities, natures, moves and SP or EV spreads. Missing moves use a tournament example or a provisional set. Check the suggested fields before playing.</p><textarea id="paste" aria-label="Team text" placeholder="Heatran, Rillaboom"></textarea><div id="error" role="alert"></div><button class="primary" id="apply">Use these Pokémon</button></dialog>
 <dialog id="promptBox"><div class="row"><h2>ChatGPT brief</h2><button class="close" aria-label="Close">×</button></div><p>Copy this into ChatGPT. Add your own moves and stat points for a more specific review. The report makes no AI calls.</p><textarea id="brief" aria-label="Coaching brief"></textarea><div id="feedback" role="status"></div><button class="primary" id="copy">Copy brief</button></dialog>
 <dialog id="buildBox"><div class="row"><h2>AI team builder</h2><button class="close" aria-label="Close">×</button></div><div id="buildResult"></div></dialog>
 <dialog id="exportBox"><div class="row"><h2>Team sets</h2><button class="close" aria-label="Close">×</button></div><p>Showdown text with recorded moves, items, abilities and natures. Review legality and add your Stat Points.</p><textarea id="setText" aria-label="Team export" readonly></textarea><div class="group"><button class="primary" id="copySet">Copy team</button><span id="setInfo" role="status"></span></div></dialog>
@@ -164,7 +164,7 @@ __SCOUT_BATTLEHTML__
 __SCOUT_ENGINE__
 __SCOUT_MATCH__
 __SCOUT_SERIES__
-const E=createEngine(__SCOUT_TYPES__);
+const E=createEngine(__SCOUT_TYPES__,__SCOUT_RULES__);
 </script>
 <script id="data" type="application/json">__SCOUT_DATA__</script>
 <script>
@@ -304,17 +304,19 @@ $('import').onclick=()=>{$('error').textContent='';$('importBox').showModal();};
 $('apply').onclick=()=>{
   const text=$('paste').value.trim().replace(/\r/g,'').replace(/^===.*===\s*/,'');
   const chunks=text.includes('@')||/\n\s*\n|\n- /.test(text)?text.split(/\n\s*\n/):text.split(/[,\n]+/);
-  if(chunks.length===6&&/^\s*-\s+/m.test(text)){
+  if(/@|^\s*(?:- |Ability:|SPs?:|EVs?:|Stat Points:|\w+ Nature)/im.test(text)){
     try{
-      const sets=M.parse(text,fit());
+      const sets=M.parse(text,fit(),true);
       $('importBox').close();applyRoster(sets.map(m=>m[0]),sets,'Pasted team');
     }catch(e){$('error').textContent=e.message;}
     return;
   }
   const names=chunks.map(c=>c.trim().split('\n')[0].split('@')[0].trim().replace(/\s+\([MF]\)$/i,'').replace(/^.*\(([^)]+)\)$/,'$1').trim()).filter(Boolean);
   const unknown=names.filter(s=>!aliases.has(letters(s)));
-  const found=names.map(s=>aliases.get(letters(s)));
-  if(!names.length||names.length>6||unknown.length||new Set(found).size!==names.length){
+  const found=names.map(s=>aliases.get(letters(s))||E.species(s)?.[0]);
+  const invalid=found.findIndex(n=>!n||!E.rules.forms[E.formId(n)]);
+  if(invalid>=0){$('error').textContent='Unknown or ineligible M-D pick · '+names[invalid];return;}
+  if(!names.length||names.length>6||new Set(found.map(n=>E.species(n)[2])).size!==names.length){
     $('error').textContent=unknown.length?'This snapshot does not include '+unknown.join(', ')+'.':'Enter one to six distinct Pokémon.';return;
   }
   $('importBox').close();applyRoster(found,[],'');

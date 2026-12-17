@@ -33,13 +33,19 @@ class TestScout(unittest.TestCase):
         self.addCleanup(db.close)
         db.executescript("""
             ATTACH DATABASE ':memory:' AS vgc_scout;
-            CREATE TABLE vgc_scout.events_v1(start_utc TEXT, valid_sheets INT);
+            CREATE TABLE vgc_scout.events_v1(start_utc TEXT, valid_sheets INT,event_id INT);
+            CREATE TABLE vgc_scout.active_ids(event_id INT);
+            INSERT INTO vgc_scout.active_ids VALUES (1),(2),(3);
             CREATE TABLE vgc_scout.team_usage(start_utc TEXT, species TEXT, sheets INT, top8_sheets INT);
-            INSERT INTO vgc_scout.events_v1 VALUES ('2026-12-01T10:00Z', 20),
-                ('2026-12-01T18:00Z', 80), ('2026-12-02T03:00Z', 30);
+            INSERT INTO vgc_scout.events_v1 VALUES ('2026-12-01T10:00Z', 20,1),
+                ('2026-12-01T18:00Z', 80,2), ('2026-12-02T03:00Z', 30,3),
+                ('2026-12-01T13:00Z', 300,4);
             INSERT INTO vgc_scout.team_usage VALUES ('2026-12-01T10:00Z', 'Heatran', 12, 4),
                 ('2026-12-01T18:00Z', 'Heatran', 8, 2), ('2026-12-02T03:00Z', 'Rotom', 6, 2);
         """)
+        active = next(n.value for n in ast.walk(ast.parse(source)) if isinstance(n,ast.Constant)
+                      and isinstance(n.value,str) and 'CREATE OR REPLACE VIEW vgc_scout.active_events' in n.value)
+        db.execute(active.replace("CREATE OR REPLACE VIEW", "CREATE VIEW"))
         db.execute(statements[0].replace("CREATE OR REPLACE VIEW", "CREATE VIEW"))
         rows = db.execute("""SELECT event_day, events, teams, appearances, top8_sheets, usage_pct
                             FROM vgc_scout.daily_usage WHERE species='Heatran' ORDER BY event_day""")

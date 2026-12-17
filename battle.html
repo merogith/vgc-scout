@@ -24,9 +24,10 @@
   <details id="battleNotes"><summary>Simulation limits and how the AI tests changes</summary>
     <p>Each distinct six gets equal weight. Winners rank by event size. The Top 8 pool ranks by appearances, then best finish. Ties favor larger, more recent events. Each opponent uses one submitted sheet. Your tournament and regulation filters apply.</p>
     <p>Both sides choose a four and two leads against the other six. A simplified model plays up to 12 turns. Unfinished runs count as draws. See Matchups for a turn log and omitted moves. Actual tournament leads and turns are unknown.</p>
-    <p>The local AI learns partner and set frequencies from your filtered sample. It tries up to two replacements and a different moveset per slot, screening each in 16 trials per opponent on a separate seed. The top three repeat your full test with new plans on both sides. Only changes that increase the total wins appear. Small differences can be noise. The same field is used for selection and comparison.</p>
+    <p>The AI screens up to two replacements and one alternate set per slot with 16 trials per opponent. Three finalists repeat the full test with new plans on both sides. A change must clear a minimum win gain and improve a second test on up to five additional rosters. If none are available, it repeats the original field with a different seed. Both tests share the same model and training sample.</p>
+    <p>Checks use the <a href="https://news.pokemon-home.com/en/page/878.html" target="_blank" rel="noopener">M-D roster and items</a> and <a href="https://github.com/smogon/pokemon-showdown/tree/71f3f3178ae50583272f9686a29c6c3a877f3e6f/data/mods/champions" target="_blank" rel="noopener">Champions move data</a>. A sheet that fails those checks stays in registration statistics and is excluded from automatic opponent selection.</p>
   </details>
-  <p class="battleCaution">These practice estimates omit Mega Evolution, switching, abilities, item effects, weather, Stat Points and some moves. They can’t predict tournament wins. Check legality separately.</p>
+  <p class="battleCaution">Trials approximate one Mega per side, weather, terrain, items, abilities and stat spreads. Some moves, effects and free switching are missing. Review sets and in-game eligibility.</p>
   <div id="battleScore" aria-live="polite"></div>
   <div class="battleBody">
     <section class="panel battleField"><div class="row"><h2 id="battleHeading">The field</h2><small id="fieldSize"></small></div>

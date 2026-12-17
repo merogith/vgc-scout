@@ -1,6 +1,7 @@
 'use strict';
 // A field is drawn only from the sheets in the active tournament sample.
 function createSeries(E,M){
+  const identity=sheet=>sheet.mons.map(m=>E.formId(m[0])).sort().join('|');
   function select(sheets,mode,limit){
     const groups=new Map();
     const priority=(a,b)=>a.place-b.place||b.event.players-a.event.players||
@@ -8,10 +9,8 @@ function createSeries(E,M){
     for(const sheet of sheets){
       const {place,mons}=sheet;
       if(!Number.isInteger(place)||place<1||place>(mode==='winners'?1:8))continue;
-      if(mons.length!==6||mons.some(m=>!E.species(m[0])||!m[4]?.length))continue;
-      const forms=mons.map(m=>E.species(m[0]));
-      if(new Set(forms.map(f=>f[2])).size!==6)continue;
-      const key=forms.map(f=>f[0]).sort().join('|');
+      if(E.sheetIssue(mons))continue;
+      const key=identity(sheet);
       if(!groups.has(key))groups.set(key,{sheet,appearances:0});
       const g=groups.get(key);
       g.appearances++;
@@ -20,6 +19,11 @@ function createSeries(E,M){
     return [...groups.values()].sort((a,b)=>
       (mode==='top8'?b.appearances-a.appearances:0)||priority(a.sheet,b.sheet)
     ).slice(0,limit);
+  }
+  function reserve(sheets,field,mode,limit=5){
+    const used=new Set(field.map(x=>identity(x.sheet)));
+    const others=select(sheets,mode,sheets.length).filter(x=>!used.has(identity(x.sheet)));
+    return others.slice(0,limit);
   }
   // Yield between matchups so the page can repaint or cancel the entire test.
   function* run(team,field,count,seed=182){
@@ -64,8 +68,21 @@ function createSeries(E,M){
     }
     return out;
   }
-  function* coach(model,base){
+  function* coach(model,base,holdout=[]){
     const {team,rows,field,count}=base,tough=rows[0];
+    if(holdout.some(x=>field.some(y=>identity(x.sheet)===identity(y.sheet))))throw Error('Overlapping fields cannot validate a change.');
+    // Small pools still require a fresh-seed repeat, explicitly labeled as such.
+    const independent=holdout.length>0,checkField=independent?holdout:field;
+    const minimum=Math.max(2,Math.ceil(base.total*.015),Math.ceil(Math.sqrt(base.total*.5)));
+    function* verify(sets){
+      const it=run(sets,checkField,Math.min(100,count),917);
+      let step=it.next();
+      while(!step.done){
+        yield independent?'Checking additional opponents':'Repeating on a second seed';
+        step=it.next();
+      }
+      return step.value;
+    }
     const r=M.analyze(team,tough.sheet.mons);
     let lead={wins:tough.wins,order:tough.left,index:0};
     for(let i=1;i<6;i++){
@@ -86,7 +103,8 @@ function createSeries(E,M){
       c.screen=step.value.wins;
     }
     const finalists=options.sort((a,b)=>b.screen-a.screen).slice(0,3);
-    const suggestions=[];
+    const validation=yield* verify(team);
+    const suggestions=[],retests=[];
     for(const [i,c] of finalists.entries()){
       const trials=run(c.sets,field,count);
       let step=trials.next();
@@ -95,17 +113,21 @@ function createSeries(E,M){
         step=trials.next();
       }
       const delta=step.value.wins-base.wins;
-      if(delta<=0)continue;
+      const validationDelta=(yield* verify(c.sets)).wins-validation.wins;
+      const attempt={...c,delta,validationDelta};
+      retests.push(attempt);
+      if(delta<minimum||validationDelta<=0)continue;
       const changes=step.value.rows.map(({sheet,wins})=>({
         sheet,delta:wins-rows.find(row=>row.sheet===sheet).wins
       })).sort((a,b)=>b.delta-a.delta);
       const trade=E.trade(team.map(m=>m[0]),c.sets.map(m=>m[0]));
       const lost=[...new Set(team.flatMap(E.roles))].filter(role=>!c.sets.flatMap(E.roles).includes(role));
-      suggestions.push({...c,delta,changes,trade,lost});
+      suggestions.push(Object.assign(attempt,{changes,trade,lost}));
     }
-    suggestions.sort((a,b)=>b.delta-a.delta);
-    return {lead,screened:options.length,checked:finalists.length,suggestions};
+    const overall=c=>c.delta/base.total+c.validationDelta/validation.total;
+    suggestions.sort((a,b)=>overall(b)-overall(a));
+    return {lead,screened:options.length,checked:finalists.length,suggestions,validation,independent,minimum,retests};
   }
-  return {select,run,candidates,coach};
+  return {select,run,candidates,coach,reserve};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createSeries;

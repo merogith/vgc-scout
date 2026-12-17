@@ -3,12 +3,13 @@ const lab={mine:null,theirs:null,report:null,presets:[],signature:'',editing:'',
 const rosterKey=sets=>sets.map(m=>m[0]).sort().join('|');
 function showSets(id,sets){
   $(id).innerHTML='<div class="roster">'+sets.map(m=>'<span>'+esc(m[0])+'</span>').join('')+'</div>'+
-    '<details><summary>Inspect sets</summary>'+sets.map(([n,item,ability,,moves])=>
-    '<p><b>'+esc(n)+'</b> · '+esc([item,ability].filter(Boolean).join(' · '))+'<br>'+esc(moves.join(' / '))+'</p>').join('')+'</details>';
+    '<details><summary>Inspect sets</summary>'+sets.map(([n,item,ability,nature,moves,points])=>
+    '<p><b>'+esc(n)+'</b> · '+esc([item,ability,nature,points?.line].filter(Boolean).join(' · '))+'<br>'+esc(moves.join(' / '))+'</p>').join('')+'</details>';
 }
 function tournamentOpponents(){
   const groups=new Map();
   for(const s of sheets){
+    if(E.sheetIssue(s.mons))continue;
     const id=rosterKey(s.mons);
     if(!groups.has(id))groups.set(id,{s,count:0});
     const group=groups.get(id);group.count++;
@@ -23,7 +24,7 @@ function tournamentOpponents(){
 }
 function loadOpponent(){
   const p=lab.presets[Number($('opponent').value)];
-  if(!p)return;
+  if(!p){lab.theirs=[];$('rivalOrigin').textContent='No valid sheet. Paste an opponent or broaden the filters.';return;}
   lab.theirs=p.s.mons;
   $('rivalOrigin').innerHTML='One submitted set of six · <a target="_blank" rel="noopener" href="'+url(p.s.event)+'">'+esc(shortDate(p.s.event.date))+' standings ↗</a>';
 }
@@ -38,7 +39,9 @@ function loadOwn(){
   const b=E.build(fit(),core,$('strategy').value,'',chosenSets)[0];
   if(b){
     lab.mine=b.sets;
-    $('ownOrigin').textContent=core.length+' builder picks kept · '+(6-locked.length)+' suggested sets for this test.';
+    const tentative=b.notes.filter(note=>note.includes('Provisional')).length;
+    $('ownOrigin').textContent=core.length+' builder picks kept · '+(6-locked.length)+' suggested sets for this test.'+
+      (tentative?' Check '+tentative+' provisional sets without tournament examples.':'');
   }else{
     lab.example=true;
     lab.mine=sheets[0].mons;
@@ -63,7 +66,11 @@ function enterLab(){
 function refreshLab(){
   showSets('ownSet',lab.mine);showSets('rivalSet',lab.theirs);
   lab.report=null;$('labStatus').textContent='';
-  try{lab.report=M.analyze(lab.mine,lab.theirs);}
+  try{
+    const reason=E.sheetIssue(lab.mine)||E.sheetIssue(lab.theirs);
+    if(reason)throw Error(reason+' Paste a corrected team to continue.');
+    lab.report=M.analyze(lab.mine,lab.theirs);
+  }
   catch(e){$('labStatus').textContent=e.message;$('tested').hidden=true;return;}
   $('tested').hidden=false;
   for(const side of ['our','their']){
@@ -78,9 +85,13 @@ function sideInfo(side){
   const r=lab.report,ours=side==='our';
   const team=ours?r.a:r.b,plans=ours?r.plans:r.rivals;
   const plan=plans[Number($(side+'Four').value)||0];
-  return {team,plans,plan,ordered:M.order(plan,Number($(side+'Lead').value)||0)};
+  const ordered=M.order(plan,Number($(side+'Lead').value)||0);
+  const reversed=$(side+'Back').getAttribute('aria-pressed')==='true';
+  if(reversed)[ordered[2],ordered[3]]=[ordered[3],ordered[2]];
+  return {team,plans,plan,ordered,reversed};
 }
 function updateLeads(side){
+  $(side+'Back').setAttribute('aria-pressed','false');
   const {team,plan}=sideInfo(side),el=$(side+'Lead');
   el.replaceChildren();
   plan.pairs.forEach((p,i)=>el.add(new Option(p.lead.map(n=>team[n].name).join(' + '),String(i))));
@@ -93,14 +104,14 @@ function previewPlan(){
     const {team,ordered}=sideInfo(side);
     const chosen=ordered.map(i=>team[i]);
     const line=(name,rows)=>'<div class="pickLine"><span>'+name+'</span><b>'+rows.map(p=>esc(p.name)).join(' + ')+'</b></div>';
-    $(side+'Picks').innerHTML=line('Lead',chosen.slice(0,2))+line('In back',chosen.slice(2));
+    $(side+'Picks').innerHTML=line('Lead',chosen.slice(0,2))+line('Reserves · first to last',chosen.slice(2));
     for(const p of chosen){
       omitted.push(...p.skipped);estimates.push(...p.estimated);
       if(!p.moves.length)passive.push(p.name);
     }
   }
   const names=a=>[...new Set(a)].join(', ');
-  const flags=['Uses base forms. No Mega Evolution, abilities, held-item effects or Stat Points.'];
+  const flags=['Base forms in the matrix. Trials use one eligible Mega per side, selected abilities and items, natures and supplied spreads. Missing spreads assume 11 points per stat.'];
   if(omitted.length)flags.push('Moves omitted · '+names(omitted)+'.');
   if(estimates.length)flags.push('Assumed power of 65 · '+names(estimates)+'.');
   if(passive.length)flags.push('No modeled attack · '+names(passive)+'.');
@@ -139,6 +150,11 @@ function drawPressure(){
 for(const side of ['our','their']){
   $(side+'Four').onchange=()=>{updateLeads(side);previewPlan();};
   $(side+'Lead').onchange=previewPlan;
+  $(side+'Back').onclick=()=>{
+    const button=$(side+'Back');
+    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+    previewPlan();
+  };
 }
 $('opponent').onchange=()=>{lab.customRival=false;loadOpponent();refreshLab();};
 $('trialCount').onchange=previewPlan;
@@ -190,7 +206,7 @@ $('compareLeads').onclick=async()=>{
       box.textContent='Comparing lead pair '+(i+1)+' of 6…';
       await new Promise(resolve=>setTimeout(resolve,12));
       if(id!==lab.round)return;
-      rows.push(M.tryLead(lab.report,own.plan,i,other.ordered));
+      rows.push(M.tryLead(lab.report,own.plan,i,other.ordered,own.reversed));
     }
     rows.sort((a,b)=>b.wins-a.wins||a.losses-b.losses);
     box.innerHTML='<h3>Lead comparison</h3><p>100 trials per pair against the same opponent plan. Results show wins, losses and draws. Small gaps can be random. Select a pair to use it.</p>'+

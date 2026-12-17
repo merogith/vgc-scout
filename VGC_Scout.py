@@ -41,6 +41,16 @@ if dbutils.widgets.get("save_delta") == "yes":
         WHEN MATCHED AND src.captured_at > dest.captured_at THEN UPDATE SET *
         WHEN NOT MATCHED THEN INSERT *
     """)
+    # Keep historical Delta rows intact, but only expose the current active IDs in usage views.
+    spark.sql("""
+        CREATE OR REPLACE TABLE vgc_scout.active_ids USING DELTA
+        AS SELECT DISTINCT event_id FROM scout_incoming
+    """)
+    spark.sql("""
+        CREATE OR REPLACE VIEW vgc_scout.active_events AS
+        SELECT e.* FROM vgc_scout.events_v1 e
+        JOIN vgc_scout.active_ids a ON a.event_id=e.event_id
+    """)
     display(spark.sql("""
         SELECT count(*) AS stored_events, sum(valid_sheets) AS stored_sheets,
                sum(size(sets)) AS decided_sets FROM vgc_scout.events_v1
@@ -51,7 +61,7 @@ if dbutils.widgets.get("save_delta") == "yes":
                e.match_format, m.species, count(*) AS sheets,
                count_if(t.placing BETWEEN 1 AND 8) AS top8_sheets,
                round(100.0 * count(*) / e.valid_sheets, 1) AS usage_pct
-        FROM vgc_scout.events_v1 e
+        FROM vgc_scout.active_events e
         LATERAL VIEW explode(e.teams) t1 AS t
         LATERAL VIEW explode(t.roster) m1 AS m
         GROUP BY e.event_id, e.start_utc, e.event_name, e.api_format,
@@ -63,7 +73,7 @@ if dbutils.widgets.get("save_delta") == "yes":
         WITH field_totals AS (
             SELECT substr(start_utc, 1, 10) AS event_day, count(*) AS events,
                    sum(valid_sheets) AS teams
-            FROM vgc_scout.events_v1 GROUP BY substr(start_utc, 1, 10)
+            FROM vgc_scout.active_events GROUP BY substr(start_utc, 1, 10)
         ), forms AS (
             SELECT DISTINCT species FROM vgc_scout.team_usage
         ), picks AS (
@@ -154,7 +164,7 @@ if dbutils.widgets.get("save_delta") == "yes":
                sum(appearances) AS slots, count(*) AS daily_rows
         FROM vgc_scout.daily_usage
     """).first().asDict()
-    stored = spark.sql("SELECT sum(valid_sheets) AS n FROM vgc_scout.events_v1").first()["n"]
+    stored = spark.sql("SELECT sum(valid_sheets) AS n FROM vgc_scout.active_events").first()["n"]
     if history["slots"] != 6 * stored or history["daily_rows"] != history["days"] * history["forms"]:
         raise ValueError("Incomplete daily usage history")
     result.update(slots=picks, history=history, checked_at=snapshot.get("checkedAt", snapshot["capturedAt"]))

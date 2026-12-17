@@ -78,9 +78,11 @@ def entry(d, standings, pairings):
             "sheets": sheets, "matches": matches, "pairingRows": len(pairings)}
 
 
-def collect(fetch=request_json, previous=(), limit=12, recheck=0, pending=(), start_page=2):
+def collect(fetch=request_json, previous=(), limit=12, recheck=0, pending=(), start_page=2,
+            rotate=0, last_review="", withdrawn=()):
     """Fetch recent events, cycle through older pages and rotate deferred IDs."""
     events = {e["id"]: e for e in previous}
+    retired = set(withdrawn)
     catalog = fetch("tournaments?game=VGC&limit=250")
     if not isinstance(catalog, list) or not catalog:
         raise RuntimeError("Empty tournament catalog. Keep the last snapshot.")
@@ -98,34 +100,59 @@ def collect(fetch=request_json, previous=(), limit=12, recheck=0, pending=(), st
     eligible = {e["id"]: e for e in catalog if candidate(e)}
     by_date = sorted(eligible.values(), key=lambda e: e["date"], reverse=True)
     latest = [e["id"] for e in by_date if e["id"] in events][:recheck]
+    # Revisit old sheets even if the event disappears from the public catalog.
+    older_ids = sorted(set(events)-set(latest))
+    rotation = ([i for i in older_ids if i > last_review]+
+                [i for i in older_ids if i <= last_review])[:rotate]
     backlog = list(dict.fromkeys(i for i in pending if re.fullmatch("[0-9a-f]{24}",i) and i not in events))
     new = [e["id"] for e in by_date if e["id"] not in events and e["id"] not in backlog]
     # Reserve room for new arrivals and advance past rejected details on every run.
     queue = new[:4] + backlog + new[4:]
     checked, retry = set(), []
     budget = 3*limit
-    for eid in latest + queue:
+    def retire(eid):
+        if eid in events:
+            retired.add(eid)
+            del events[eid]
+        elif eid not in retired:
+            retry.append(eid)
+    for eid in latest + rotation + queue:
         if budget < 3 or len(checked)>=limit:
             break
         base = "tournaments/" + eid + "/"
-        d = fetch(base + "details")
-        budget -= 1
-        if (d["id"] != eid or not candidate(d) or not d.get("decklists")
-                or not d.get("isPublic") or not d.get("isOnline")):
-            if eid not in events:
-                retry.append(eid)
+        if eid in rotation:
+            last_review = eid
+        try:
+            budget -= 1
+            d = fetch(base + "details")
+            if d["id"] != eid:
+                raise ValueError("Unexpected tournament identity")
+            prior = events.get(eid, {}).get("rawFormat", "")
+            conflict = (d.get("format") or "").upper() not in ("M-D","CUSTOM","UNSPECIFIED","")
+            changed = conflict and (eid in retired or
+                (eid in events and prior.upper() in ("M-D","CUSTOM","UNSPECIFIED","")))
+            if (not candidate(d) or changed or not d.get("decklists")
+                    or not d.get("isPublic") or not d.get("isOnline")):
+                retire(eid)
+                continue
+            budget -= 2
+            event = entry(d, fetch(base + "standings"), fetch(base + "pairings"))
+        except HTTPError as exc:
+            if exc.code not in (403,404,410):
+                raise
+            retire(eid)
             continue
-        event = entry(d, fetch(base + "standings"), fetch(base + "pairings"))
-        budget -= 2
         checked.add(eid)
         if event["sheets"]:
             events[event["id"]] = event
-        elif eid not in events:
-            retry.append(eid)
+            retired.discard(eid)
+        else:
+            retire(eid)
     if not events:
         raise RuntimeError("No matching events. Review format filters before replacing the snapshot.")
     deferred = [i for i in queue if i not in events and i not in retry]+retry
     return {"version": 1, "pending": deferred, "nextPage": next_page,
+            "lastReview": last_review, "withdrawn": sorted(retired),
             "events": sorted(events.values(),key=lambda e:(e["date"],e["id"]),reverse=True)}
 
 
@@ -135,7 +162,7 @@ def encode(data):
 
 def report(data, dest):
     template = (ROOT / "template.html").read_text(encoding="utf-8")
-    for token, name in (("ENGINE", "engine.js"), ("TYPES", "types.json"),
+    for token, name in (("ENGINE", "engine.js"), ("TYPES", "types.json"), ("RULES","regulation.json"),
                         ("STUDIO", "studio.js"), ("CHART", "charts.js"), ("DESIGN", "studio.css"),
                         ("MATCH", "matchups.js"), ("LABJS", "lab.js"), ("REFERENCE", "reference.json"),
                         ("LABHTML", "lab.html"), ("LABCSS", "lab.css"),
@@ -157,6 +184,8 @@ def main():
     args = parser.parse_args()
     saved = json.loads(SNAPSHOT.read_bytes()) if SNAPSHOT.exists() else None
     data = collect(previous=(saved or {}).get("events", []), recheck=2,
+                   rotate=4, last_review=(saved or {}).get("lastReview",""),
+                   withdrawn=(saved or {}).get("withdrawn",[]),
                    pending=(saved or {}).get("pending", []),
                    start_page=(saved or {}).get("nextPage", 2)) if args.refresh else saved
     if not data:

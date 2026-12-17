@@ -76,7 +76,7 @@ def fit(rows):
 
 def train6(snapshot,published=()):
     days=defaultdict(list)
-    for e in snapshot["events"]:
+    for e in snapshot.get("events",[]):
         if (e.get("rawFormat") or "").strip().upper() in ("","CUSTOM","UNSPECIFIED","M-D"):
             days[e["date"][:10]].append(e)
     cached={m["digest"]:m for m in published}

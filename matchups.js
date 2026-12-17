@@ -1,6 +1,18 @@
 'use strict';
 // An original statistical practice model. No simulator runtime or remote service.
-function createMatchups(E,reference){
+function createMatchups(E,reference,actionModel){
+  const replay=(typeof module==='object'?require('./replays'):createReplays)(reference);
+  if(!actionModel&&typeof module==='object')actionModel=require('./snapshot/models6.json').actions;
+  const guardCache=new Map();
+  function guardRate(mon,turn,bench){
+    const opening=turn===1,low=mon.hp<=.5;
+    const k=mon.p.name+'|'+[+opening,+low,+bench].join('');
+    if(!guardCache.has(k)){
+      const p=replay.predict(actionModel,{name:mon.p.name,hp:mon.hp,previous:-1,bench},turn);
+      guardCache.set(k,Math.min(.38,p[1]*(low?1.4:1)));
+    }
+    return guardCache.get(k);
+  }
   const key=E.key;
   const {damage,compare,optimize,variable,meta}=(typeof module==='object'?require('./damage'):createDamage)(E,member);
   const trainForecast=(typeof module==='object'?require('./forecast'):createForecast)(E);
@@ -268,6 +280,17 @@ function createMatchups(E,reference){
   function simulate(report,left,right,count,seed=182,{switching=true}={}){
     if(!Number.isInteger(count)||count<1||count>1000)throw Error('Trial count must be between 1 and 1000.');
     for(const side of [left,right])if(side.length!==4||new Set(side).size!==4||side.some(i=>!Number.isInteger(i)||i<0||i>5))throw Error('Select four distinct slots.');
+    // Pair each batch with the same random stream from the opposite seat.
+    if(count>1){
+      const size=Math.floor(count/2),opts={switching};
+      const a=batch(report,left,right,count-size,seed,opts);
+      const b=batch({a:report.b,b:report.a},right,left,size,seed,opts);
+      return {...a,wins:a.wins+b.losses,losses:a.losses+b.wins,draws:a.draws+b.draws,
+        turns:a.turns+b.turns,switches:a.switches+b.switches};
+    }
+    return batch(report,left,right,count,seed,{switching});
+  }
+  function batch(report,left,right,count,seed,{switching}){
     let state=seed>>>0;
     const random=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;};
     const result={wins:0,losses:0,draws:0,trace:[],turns:0,switches:0,seed};
@@ -434,7 +457,10 @@ function createMatchups(E,reference){
             };
             for(const move of p.moves){
               if(move.id==='fakeout'&&!mon.fresh)continue;
+              const priority=move.id==='grassyglide'&&terrain==='Grass'?1:move.priority;
+              if(priority>0&&enemies.some(t=>t.p.trait==='armortail'))continue;
               for(const target of enemies){
+                if(priority>0&&terrain==='Psychic'&&grounded(target.p))continue;
                 const expected=pressure(side,mon,target,move,enemies.length>1)*move.accuracy;
                 if(expected<=0)continue;
                 let score=Math.min(expected,target.hp)+.25*(expected>=target.hp);
@@ -443,10 +469,13 @@ function createMatchups(E,reference){
                 const partner=move.ally&&active[side].find(t=>t!==mon);
                 if(partner)score=Math.max(.02,score-.7*Math.min(partner.hp,pressure(side,mon,partner,move,true)));
                 if(pivots.has(move.id)&&mon.hp<.55&&squads[side].filter(t=>t.hp>0).length>2)score+=.14;
-                option('attack',move.id==='grassyglide'&&terrain==='Grass'?1:move.priority,score,{target,move});
+                option('attack',priority,score,{target,move});
               }
             }
-            if(p.guard&&!mon.lastGuard&&mon.hp<.48&&active[side].length===2&&random()<.34)option('guard',4,1.8);
+            if(p.guard&&!mon.lastGuard&&p.moves.length&&active[side].length===2){
+              const bench=squads[side].some(t=>t.hp>0&&!active[side].includes(t));
+              if(random()<guardRate(mon,turn,bench))option('guard',4,1.8);
+            }
             if(p.tools.includes('tailwind')&&!wind[side]&&!room&&active[side].some(m=>enemies.some(t=>
               pace(t,1-side)>=pace(m,side)&&pace(t,1-side)<2*pace(m,side))))option('wind',p.trait==='prankster'?1:0,.88);
             if(p.tools.includes('trickroom')&&!room&&active[side].some(m=>enemies.some(t=>t.p.speed>m.p.speed)))option('room',-7,.63);

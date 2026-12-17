@@ -1,0 +1,62 @@
+nav{flex-wrap:wrap}
+@media(min-width:781px) and (max-width:1220px){header{flex-wrap:wrap}nav{margin-left:0}}
+@media(max-width:540px){
+  nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+  nav a{grid-column:span 2;font-size:13px;padding:8px 0;justify-content:center}
+  nav a:nth-last-child(-n+2){grid-column:span 3}
+  nav a svg{display:none}
+}
+#replayPane{padding-top:8px;overflow-wrap:anywhere}
+#replayPane h1{margin-bottom:5px}
+#replayPane .replayTop{flex-wrap:wrap;gap:12px}
+#replayPane p{line-height:1.55}
+.logInput{display:flex;align-items:stretch;gap:9px;margin:20px 0 5px}
+#replayInput{height:44px;min-height:44px;flex:1;padding:9px 13px;resize:vertical;min-width:0}
+#replayInput:focus{border-color:var(--blue)}
+#replayPane button.replayGo{color:white;background:var(--blue);border:1px solid var(--blue)}
+#replayPane button.replayGo:hover{background:#123d9c}
+.fileButton{position:relative;cursor:pointer;background:white;display:flex;align-items:center;font-size:14px;font-weight:650;padding:8px 14px;border:1px solid #bdcce3;border-radius:8px;overflow:hidden}
+.fileButton input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.fileButton:focus-within{outline:3px solid var(--orange)}
+#replayStatus:not(:empty){margin-top:8px;color:#913811}
+#turnReview{margin:18px 0}
+#replaySource{margin-top:5px;font-size:14px}
+.turnScrub{display:flex;gap:8px;align-items:center;margin:20px 0 24px}
+.turnScrub>button{height:37px;width:36px;font-size:24px;padding:0 0 4px;flex-shrink:0}
+#turnStrip{display:flex;overflow:auto;gap:5px;flex:1;padding:4px}
+#turnStrip button{flex:1;min-width:36px;background:var(--ice);border:1px solid transparent;color:#324b77;height:37px;padding:0}
+#turnStrip button:hover{border-color:var(--blue)}
+#turnStrip button[aria-current=step]{background:var(--ink);color:white}
+.studyGrid{display:grid;grid-template-columns:1fr 1.18fr;gap:32px}
+#turnBoard>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;padding:13px 15px 16px;margin-top:12px;background:#edf3ff;color:var(--blue);border-radius:11px}
+#turnBoard>div:last-child{background:#e4f7f4;color:#00665c}
+#turnBoard b{color:var(--ink)}
+#turnBoard .position{display:flex;justify-content:space-between;font-size:14px;gap:4px;flex-wrap:wrap}
+#turnBoard small{display:block;color:inherit;font-weight:650;margin-bottom:4px}
+.hpTrack,.actionTrack{background:#fff;display:flex;overflow:hidden;height:7px;border-radius:5px;margin-top:8px}
+.hpTrack i{background:currentColor}
+.actionTrack{height:10px;gap:1px}
+.chance{--paint:var(--blue)}
+.chance.c1{--paint:#008477}
+.chance.c2{--paint:#8854bd}
+.chance.c3{--paint:#cc6323}
+.actionTrack i,.oddsKey i{background:var(--paint)}
+.oddsKey i{height:8px;width:8px;display:inline-block;border-radius:2px;margin-right:4px}
+.oddsKey{display:flex;justify-content:space-between;flex-wrap:wrap;margin-top:6px;gap:3px 8px;font-size:13px}
+.actionRow{padding-top:13px}
+.actionRow+.actionRow{margin-top:5px}
+.actionRow .row{flex-wrap:wrap;gap:4px 12px}
+#turnReveal{padding:18px 0;margin-top:18px;border-block:1px solid var(--line)}
+#turnEvents{margin-top:13px}
+#turnEvents p{font-size:14px}
+#turnEvents ol{padding:0;list-style:none;margin:8px 0}
+#turnEvents li{display:flex;gap:10px;align-items:baseline;padding:5px 0;flex-wrap:wrap}
+#turnEvents li b{font-size:13px;background:#edf3ff;color:var(--blue);padding:3px 8px;border-radius:5px}
+#turnEvents li b.rightSide{color:#00665c;background:#e4f7f4}
+#turnReview details{padding-top:14px}
+#turnReview summary{cursor:pointer;color:var(--blue);font-weight:600}
+#turnReview details p,#openingOdds p{font-size:14px;margin-top:8px;max-width:85ch}
+#openingOdds{border-top:1px solid var(--line);margin:18px 0;padding-top:18px}
+#openingOdds .actionRow+.actionRow{margin:0}
+@media(max-width:860px){.studyGrid{grid-template-columns:minmax(0,1fr);gap:20px}}
+@media(max-width:640px){.logInput{flex-wrap:wrap}#replayInput{flex-basis:100%;height:65px}.oddsKey{display:grid;grid-template-columns:1fr 1fr}.turnScrub{gap:4px;margin:14px 0}#turnBoard>div{gap:9px;padding:10px}#turnReview label{font-size:14px}}

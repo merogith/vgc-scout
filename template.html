@@ -100,12 +100,13 @@ textarea{width:100%;resize:vertical;height:230px;padding:10px;font:14px/1.6 var(
 __SCOUT_DESIGN__
 __SCOUT_LABCSS__
 __SCOUT_BATTLECSS__
+__SCOUT_REPLAYCSS__
 </style>
 </head>
 <body>
 <header>
 <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#1946ca"/><path d="M6 11h7l8 13-4 6zm12 0h6l4 6-4 6z" fill="#fff"/><path d="M27 11h7L22 30h-7z" fill="#a2f5da"/></svg>VGC Scout</div>
-<nav><a href="#builder" id="teamLink">Team builder</a><a href="#trends" id="trendsLink"><svg width="19" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 14 7 7l4 4 7-9m-6 0h6v6" stroke="currentColor" fill="none" stroke-width="2"/></svg>Meta trends</a><a href="#matchups" id="labLink">Matchups</a><a href="#battles" id="battleLink">Battle tests</a></nav>
+<nav><a href="#builder" id="teamLink">Team builder</a><a href="#trends" id="trendsLink"><svg width="19" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 14 7 7l4 4 7-9m-6 0h6v6" stroke="currentColor" fill="none" stroke-width="2"/></svg>Meta trends</a><a href="#matchups" id="labLink">Matchups</a><a href="#battles" id="battleLink">Battle tests</a><a href="#replays" id="replayLink">Replays</a></nav>
 <div class="group" id="filters"><select id="filter" aria-label="Tournament sample"><option value="all">All events</option><option value="bo3">Best-of-three only</option></select><button id="sources">Sources ↗</button></div>
 </header>
 <main>
@@ -127,6 +128,7 @@ __SCOUT_BATTLECSS__
 <div class="row" id="scope"><div><span id="tally"></span><br><small id="fresh"></small></div><button class="simple" id="how">How the sample was selected</button></div>
 __SCOUT_LABHTML__
 __SCOUT_BATTLEHTML__
+__SCOUT_REPLAYHTML__
 <div id="history" hidden>
 <section class="panel"><div class="row"><h2>Daily usage</h2><div id="compare" class="group"></div></div>
 <p class="sub" id="chartNote"></p><div id="plot"></div>
@@ -166,6 +168,7 @@ __SCOUT_VENDOR__
 __SCOUT_DAMAGE__
 __SCOUT_FORECAST__
 __SCOUT_COUNTERS__
+__SCOUT_REPLAYS__
 __SCOUT_MATCH__
 __SCOUT_SERIES__
 const E=createEngine(__SCOUT_TYPES__,__SCOUT_RULES__);
@@ -246,6 +249,20 @@ function showSample(){
   $('another').onclick=()=>{sampleId++;showSample();};
 }
 function redraw(){
+  const reviewing=location.hash==='#replays';
+  $('replayPane').hidden=!reviewing;
+  $('replayLink').setAttribute('aria-current',reviewing?'page':'false');
+  $('filters').hidden=reviewing;
+  document.querySelector('.sampleControls').hidden=reviewing;
+  if(reviewing){
+    for(const id of ['teamLink','labLink','battleLink','trendsLink'])$(id).setAttribute('aria-current','false');
+    for(const id of ['court','teamView','history','historyHead','labPane','battlePane','scope','emptyScope'])$(id).hidden=true;
+    if(battle.running)clearBattle();
+    document.title='VGC Scout · Replay analysis';
+    if(!review.game)defaultRecord();
+    else renderReview();
+    return;
+  }
   const pool=refreshOptions(),f=$('filter').value;
   selected=f==='all'?pool:f==='bo3'?pool.filter(e=>e.mode==='BO3'):[events[Number(f)]];
   const signature=[f,$('confidence').value,$('size').value].join('/');
@@ -354,6 +371,7 @@ __SCOUT_CHART__
 __SCOUT_LABJS__
 __SCOUT_BATTLEJS__
 __SCOUT_CALCULATOR__
+__SCOUT_REPLAYUI__
 redraw();
 </script>
 </body></html>

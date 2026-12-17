@@ -118,6 +118,21 @@
     check(core.length===1&&chosenSets.get('Heatran')?.[1]==='Lum Berry','partial paste lost fields');
     select('confidence','confirmed');
     if(!selected.length)check($('battlePane').hidden&&!$('emptyScope').hidden,'empty battle view');
+    $('replayLink').click();await wait(140);
+    check(!$('replayPane').hidden&&$('emptyScope').hidden,'replays independent of tournament filters');
+    check($('turnTitle').textContent.includes('1 of 8')&&$('actionOdds').textContent.includes('Salamence'),'replay preview');
+    $('showActions').click();
+    check($('turnEvents').textContent.includes('Fake Out'),'recorded play');
+    $('nextTurn').click();
+    check($('turnTitle').textContent.includes('2 of 8')&&$('turnEvents').hidden,'advance without disclosing answers');
+    $('replayInput').value='oops';$('readReplay').click();await wait(30);
+    check($('replayStatus').textContent&&$('turnTitle').textContent.includes('2 of 8'),'preserve valid replay');
+    $('replayInput').value=data.example6.log.replace('Talonflame','<img src=x>');
+    $('readReplay').click();await wait(30);
+    check(!$('replayPane').querySelector('img')&&$('turnTitle').textContent.includes('1 of 8'),'escaped replay');
+    check(document.documentElement.scrollWidth<=window.innerWidth+2,'replay overflow');
+    $('teamLink').click();await wait(120);
+    check($('replayPane').hidden,'leave replay');
     document.documentElement.dataset.qa='pass';
   }catch(error){document.body.textContent=error.stack;document.documentElement.dataset.qa='fail';}
 })();

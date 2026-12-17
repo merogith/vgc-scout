@@ -162,12 +162,16 @@ def encode(data):
 
 def report(data, dest):
     from model55 import portable
+    from model6 import portable6
+    data = dict(data, context6=portable6(data,ROOT / "snapshot" / "models6.json"),
+                example6=json.loads((ROOT / "snapshot" / "example6.json").read_bytes()))
     data = dict(data, forecast55=portable(data, ROOT / "snapshot" / "models55.json"))
     template = (ROOT / "template.html").read_text(encoding="utf-8")
     for token, name in (("ENGINE", "engine.js"), ("TYPES", "types.json"), ("RULES","regulation.json"),
                         ("STUDIO", "studio.js"), ("CHART", "charts.js"), ("DESIGN", "studio.css"),
                         ("VENDOR","calc-vendor.js"), ("DAMAGE","damage.js"), ("FORECAST","forecast.js"),
-                        ("COUNTERS","counter55.js"),
+                        ("COUNTERS","counter55.js"), ("REPLAYS","replays.js"),
+                        ("REPLAYHTML","replay.html"), ("REPLAYCSS","replay.css"), ("REPLAYUI","replay-ui.js"),
                         ("MATCH", "matchups.js"), ("LABJS", "lab.js"), ("REFERENCE", "reference.json"),
                         ("LABHTML", "lab.html"), ("LABCSS", "lab.css"), ("CALCULATOR","calculator.js"),
                         ("SERIES", "series.js"), ("BATTLEJS", "battle.js"),

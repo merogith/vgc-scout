@@ -57,6 +57,26 @@ function createCounters(E){
     }
     return {...base,predict,through:fit.through,databricks:fit.databricks,counters:true};
   }
-  return {features,model};
+  function enhance(selected,before,trained,base){
+    if(!base.counters)return base;
+    const fit=trained.models.find(m=>m.through===base.through&&m.pairs===base.count);
+    if(!fit||fit.weights.length!==8)return base;
+    const history=fit.weights.map(()=>new Map());
+    for(const e of selected){
+      if(e.date.slice(0,10)>=before||E.regulation(e)==='conflict')continue;
+      for(const s of e.sheets)board(s.mons).forEach((items,i)=>{
+        const h=history[i];
+        for(const v of items)h.set(v,(h.get(v)||0)+1);
+      });
+    }
+    const score=team=>board(team).reduce((sum,group,i)=>sum+fit.weights[i]*
+      group.reduce((s,v)=>s+Math.log1p(history[i].get(v)||0),0)/Math.sqrt(Math.max(1,group.length)),0);
+    function predict(a,b){
+      const p=1/(1+Math.exp(Math.max(-12,Math.min(12,score(b)-score(a)))));
+      return .75*base.predict(a,b)+.25*p;
+    }
+    return {...base,context:true,databricks:fit.databricks&&base.databricks,predict};
+  }
+  return {features,model,enhance};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createCounters;

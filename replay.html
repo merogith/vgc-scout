@@ -1,0 +1,34 @@
+<section id="replayPane" hidden>
+  <div class="row replayTop">
+    <div><h1>Replay analysis</h1><p>Read the position, predict the next play, then check the recorded turn.</p></div>
+    <button id="sampleReplay">Load example</button>
+  </div>
+  <div class="logInput">
+    <textarea id="replayInput" aria-label="Public Showdown replay link or battle log" maxlength="1000000" rows="1" placeholder="Paste a public Showdown link, doubles log or replay JSON"></textarea>
+    <button class="replayGo" id="readReplay">Analyze replay</button>
+    <label class="fileButton">Open file<input type="file" id="replayFile" accept=".log,.txt,.json"></label>
+  </div>
+  <small>Logs and files stay in this tab. Opening a public link contacts Pokémon Showdown.</small>
+  <p id="replayStatus" role="status"></p>
+  <section class="panel" id="turnReview">
+    <div class="row replayTop">
+      <div><h2 id="turnTitle" aria-live="polite"></h2><p id="replaySource"></p></div>
+      <label>Study <select id="focusReplay"><option value="p2">Side 2</option><option value="p1">Side 1</option></select></label>
+    </div>
+    <div class="turnScrub">
+      <button id="prevTurn" aria-label="Previous turn">‹</button>
+      <div id="turnStrip" role="group" aria-label="Jump to turn"></div>
+      <button id="nextTurn" aria-label="Next turn">›</button>
+    </div>
+    <div class="studyGrid">
+      <div><h3>Start of turn</h3><div id="turnBoard"></div></div>
+      <div><h3 id="focusTitle">Opponent tendencies</h3><div id="actionOdds"></div></div>
+    </div>
+    <div id="turnReveal">
+      <button id="showActions" aria-expanded="false" aria-controls="turnEvents" class="replayGo">Reveal actions</button>
+      <div id="turnEvents" hidden></div>
+    </div>
+    <details id="fullRecord"><summary>Full battle summary and result</summary><div id="replaySummary"></div></details>
+    <details><summary>How the probabilities work</summary><p id="replayMethod"></p></details>
+  </section>
+</section>

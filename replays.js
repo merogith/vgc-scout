@@ -13,7 +13,7 @@ function createReplays(reference){
       try{log=JSON.parse(log).log;}catch{throw Error('The replay JSON is incomplete.');}
     }
     if(typeof log!=='string')throw Error('The replay needs a log field.');
-    const game={turns:[],winner:'',tier:'Doubles',seen:[[],[]]},players={},active={},lost=[0,0];
+    const game={turns:[],winner:'',tier:'Doubles',seen:[[],[]]},players={},active={},lost=[0,0],memory=new Map();
     const hp=s=>{const [a,b]=String(s).split(' ')[0].split('/').map(Number);return a===0?0:b>0?Math.min(1,Math.max(0,a/b)):1;};
     let turn,acted,voluntary=false;
     const slot=s=>/^p[12][ab](?::|$)/.test(s)?s.slice(0,3):'';
@@ -29,8 +29,8 @@ function createReplays(reference){
         if(!turn&&Object.keys(active).length!==4)throw Error('Include both opening pairs in the doubles log.');
         turn={n:+a,start:{},actions:[],faints:[],events:[]};acted=new Set();voluntary=true;
         for(const [k,v] of Object.entries(active)){
-          turn.start[k]={...v,bench:lost[+k[1]-1]<2};
-          v.previous=-1;
+          turn.start[k]={...v,seen:[...v.seen],bench:lost[+k[1]-1]<2};
+          v.previous=-1;v.last='';v.fresh=false;
         }
         game.turns.push(turn);
       }
@@ -46,7 +46,9 @@ function createReplays(reference){
             turn.actions.push({id,type:3,move:'Switch to '+name,target:''});acted.add(id);
           }else turn.events.push({id,detail:name+(kind==='replace'?' revealed':' entered')});
         }
-        active[id]={name,hp:hp(c),previous:-1};continue;
+        const who=id[1]+'|'+key(name);
+        if(!memory.has(who))memory.set(who,new Set());
+        active[id]={name,hp:hp(c),previous:-1,last:'',fresh:true,seen:memory.get(who)};
       }
       if(!mon)continue;
       if(kind==='-damage'||kind==='-heal')mon.hp=hp(b);
@@ -61,8 +63,8 @@ function createReplays(reference){
         const move=key(b),entry=reference.moves[move];
         const type=shields.has(move)?1:!Array.isArray(entry)?-1:entry[1]==='Status'?2:0;
         const t=slot(c);
-        turn.actions.push({id,type,move:b.slice(0,50),target:t&&t!==id?active[t]?.name||'':''});
-        acted.add(id);mon.previous=type;
+        turn.actions.push({id,type,slot:t,move:b.slice(0,50),target:t&&t!==id?active[t]?.name||'':''});
+        acted.add(id);mon.previous=type;mon.last=move;if(type>=0)mon.seen.add(move);
       }
     }
     if(!game.turns.some(t=>t.actions.length))throw Error('Paste a Showdown doubles log with opening switches, turns and moves.');

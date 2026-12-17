@@ -16,6 +16,10 @@ from pathlib import Path
 from lakehouse_rows import SCHEMA, event_rows
 from model55 import train
 from model6 import train_release
+from model65 import train65
+from replay_feed import history as replay_history
+import gzip
+import base64
 from hashlib import sha256
 
 dbutils.widgets.dropdown("save_delta", "yes", ["yes", "no"])
@@ -229,6 +233,35 @@ if dbutils.widgets.get("save_delta") == "yes":
                     ON s.digest=t.digest AND s.payload=t.payload""").first()["n"]!=1:
         raise ValueError("Phase 6 Delta verification failed")
     result["context"]=context
+
+    # Phase 6.5 uses the exact same public decision rows as the offline build.
+    games65=replay_history(snapshot)
+    learned=train65(snapshot,games65)
+    packed=json.dumps(learned,separators=(",",":"),sort_keys=True,allow_nan=False)
+    version65=sha256(packed.encode("utf-8")).hexdigest()
+    decisions=sum(learned["policy"]["actions"]["total"])
+    if learned["models"][-1]["pairs"]!=latest["pairs"] or decisions!=sum(len(g["rows"]) for g in games65):
+        raise ValueError("Phase 6.5 model scope mismatch")
+    spark.createDataFrame([(version65,learned["digest"],learned["through"],len(games65),
+                            decisions,learned["policy"]["targets"],packed)],
+        schema="digest STRING, sample_hash STRING, trained_through STRING, games BIGINT, decisions BIGINT, target_examples BIGINT, payload STRING"
+    ).createOrReplaceTempView("scout_policy")
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS vgc_scout.replay_models_v1 USING DELTA
+        AS SELECT *, current_timestamp() AS recorded_at FROM scout_policy WHERE false
+    """)
+    spark.sql("""
+        MERGE INTO vgc_scout.replay_models_v1 AS t USING scout_policy AS s ON t.digest=s.digest
+        WHEN NOT MATCHED THEN INSERT
+        (digest,sample_hash,trained_through,games,decisions,target_examples,payload,recorded_at)
+        VALUES (s.digest,s.sample_hash,s.trained_through,s.games,s.decisions,s.target_examples,s.payload,current_timestamp())
+    """)
+    if spark.sql("""SELECT count(*) AS n FROM scout_policy s JOIN vgc_scout.replay_models_v1 t
+                    ON s.digest=t.digest AND s.payload=t.payload AND s.games=t.games
+                    AND s.decisions=t.decisions AND s.target_examples=t.target_examples""").first()["n"]!=1:
+        raise ValueError("Phase 6.5 Delta verification failed")
+    result["replay65"]=dict(games=len(games65),decisions=decisions,targets=learned["policy"]["targets"],
+        digest=version65,payload=base64.b64encode(gzip.compress(packed.encode())).decode("ascii"))
     billing=measure(spark)
     elapsed=round(time.monotonic()-started_at,2)
     measured=[(result["checked_at"], result["events"], result["teams"], result["decided_sets"],

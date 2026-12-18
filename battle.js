@@ -13,6 +13,7 @@ function battleBusy(value){
   for(const id of ['battlePaste','battleBuilder','keepBattle','undoBattle'])$(id).disabled=value;
 }
 function clearBattle(){
+  battle.task?.cancel();battle.task=null;
   battle.epoch++;
   battle.result=null;
   battle.advice=null;
@@ -118,18 +119,6 @@ function renderAdvice(){
       '"></i></div><b>'+r.brought[i]+' / '+r.rows.length+'</b></div>').join('')+'</article>';
 }
 
-// Consume small chunks on the main thread. A change to the filters invalidates pending work.
-async function processBattle(steps,epoch,label){
-  while(battle.epoch===epoch){
-    const until=performance.now()+30;
-    do{
-      const step=steps.next();
-      if(step.done)return step.value;
-      $('battleProgress').textContent=label?label+step.value+' of '+battle.field.length:step.value;
-    }while(performance.now()<until);
-    await new Promise(resolve=>setTimeout(resolve,12));
-  }
-}
 async function runBattle(){
   if(battle.running||!battle.field.length||lab.example)return;
   const epoch=++battle.epoch;
@@ -138,28 +127,32 @@ async function runBattle(){
   $('battleScore').textContent='';$('advicePanel').hidden=true;
   $('battleCoach').textContent='';renderField();
   $('battleProgress').textContent='Choosing fours and leads…';
+  // Send only the sheet and its source metadata, without its event's entire sheet list.
+  const compact=({mons,event:{id,name,date,players},place})=>({mons,place,event:{id,name,date,players}});
+  const strip=entries=>entries.map(x=>({...x,sheet:compact(x.sheet)}));
   try{
-    await new Promise(resolve=>setTimeout(resolve,20));
-    if(epoch!==battle.epoch)return;
-    const result=await processBattle(series.run(lab.mine,battle.field,battleCount()),epoch,'Testing opponent ');
-    if(epoch!==battle.epoch)return;
-    battle.result=result;renderScore();
     const holdout=series.reserve(sheets,battle.field,$('battlePool').value);
-    const advice=await processBattle(series.coach(fit(),result,holdout),epoch);
+    const task=battle.task=startTask({type:'field',team:lab.mine,count:battleCount(),field:strip(battle.field),
+      holdout:strip(holdout),sheets:sheets.map(compact)},message=>{
+      if(epoch!==battle.epoch)return;
+      if(message.base){battle.result=message.base;renderScore();}
+      else $('battleProgress').textContent=message.status;
+    });
+    const advice=await task.promise;
     if(epoch!==battle.epoch)return;
     battle.advice=advice;renderAdvice();
-    $('battleProgress').textContent='Complete · '+result.total+' simulations and '+advice.checked+' full retests';
+    $('battleProgress').textContent='Complete · '+battle.result.total+' simulations and '+advice.checked+' full retests';
   }catch(e){
     if(epoch!==battle.epoch)return;
     $('battleProgress').textContent='Test interrupted. '+e.message;
     $('advicePanel').hidden=true;
-  }finally{if(epoch===battle.epoch)battleBusy(false);}
+  }finally{if(epoch===battle.epoch){battle.task=null;battleBusy(false);}}
 }
 function openBattle(row,opening){
   const rival=row.sheet;
   lab.rivalDate=rival.event.date;
   $('autoSwitch').checked=true;
-  lab.theirs=rival.mons;lab.customRival=true;$('opponent').selectedIndex=-1;
+  lab.theirs=rival.mons;lab.customRival=false;$('opponent').selectedIndex=-1;
   $('rivalOrigin').innerHTML='Battle test · #'+rival.place+' · <a target="_blank" rel="noopener" href="'+url(rival.event)+'">'+esc(rival.event.name)+' ↗</a>';
   $('trialCount').value=String(battle.result.count);
   refreshLab();

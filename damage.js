@@ -21,6 +21,11 @@ function createDamage(E,member){
     const lists=typeof value==='number'?[[value]]:Array.isArray(value[0])?value:[value];
     const rolls=lists[0];
     if(!rolls?.length||lists.some(row=>row.some(x=>!Number.isFinite(x)||x<0)))throw Error('Unsupported damage result');
+    if(lists.length===1){
+      const chance=limit=>rolls.reduce((n,x)=>n+(x>=limit),0)/rolls.length;
+      return {rolls,hits:1,lists,min:Math.min(...rolls),max:Math.max(...rolls),
+        mean:rolls.reduce((a,b)=>a+b,0)/rolls.length,ko:chance(hp),chance};
+    }
     let mass=new Map([[0,1]]);
     for(const row of lists){
       const combined=new Map();
@@ -33,16 +38,22 @@ function createDamage(E,member){
     return {rolls:lists.length===1?rolls:null,hits:lists.length,lists,min:outcomes[0][0],max:outcomes.at(-1)[0],mean,ko:chance(hp),chance};
   }
   // Bounded reuse across repeated opponents, lead comparisons and coach retests.
-  const identities=new WeakMap(),memo=new Map();
+  const identities=new WeakMap();
+  let memo=new Map(),previous=new Map();
   function identity(p){
     if(!identities.has(p))identities.set(p,JSON.stringify([p.form,p.held,p.trait,p.nature,p.points]));
     return identities.get(p);
   }
   function damage(a,b,move,f={}){
-    const key=identity(a)+'|'+identity(b)+'|'+move.id+'|'+JSON.stringify(f);
+    // Two generations keep hot ranges available when the active map rolls over.
+    // Encode only inputs consumed by calculate, with their actual defaults.
+    const key=identity(a)+'|'+identity(b)+'|'+move.id+'|'+[
+      f.weather,f.terrain,f.atk||0,f.spa||0,f.sourceDef||0,f.def||0,f.spd||0,f.targetAtk||0,
+      f.sourceHP??1,f.targetHP??1,f.fainted||0,+(f.spread===false),+!!f.sourceUsed,+!!f.targetUsed,
+      +!!f.critical,+!!f.burn,+!!f.help,+!!f.screen].join('/');
     if(memo.has(key))return memo.get(key);
-    const hit=calculate(a,b,move,f);
-    if(memo.size>=12000)memo.clear();
+    const hit=previous.get(key)||calculate(a,b,move,f);
+    if(memo.size>=16384){previous=memo;memo=new Map();}
     memo.set(key,hit);
     return hit;
   }
@@ -134,6 +145,6 @@ function createDamage(E,member){
       return {name,target,first:first(x.speed,target),survives:x.incoming.max<x.a.hp,out:x.out,incoming:x.incoming};
     })};
   }
-  return {damage,compare,optimize,variable,meta:id=>names('moves',id)};
+  return {damage,compare,optimize,speed,variable,meta:id=>names('moves',id)};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createDamage;

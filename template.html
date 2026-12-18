@@ -118,7 +118,7 @@ __SCOUT_REPLAYCSS__
 <section id="court">
 <svg viewBox="0 0 600 460" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="28" y="46" width="550" height="362" rx="72"/><circle cx="303" cy="227" r="115"/><circle cx="303" cy="227" r="85"/><path d="M303 46v362M28 227h550M137 46v362M469 46v362"/><circle cx="303" cy="227" r="26" stroke-width="6"/></svg>
 <div class="row"><div><h1>Build your six</h1><p>Choose a core to find partners from tournament teams.</p></div>
-<div class="group"><button class="link" id="import">Paste team</button><button class="mint" id="coach"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="11" height="12" rx="2"/><path d="M3 14H2V2h11v2"/></svg>ChatGPT brief</button></div></div>
+<div class="group"><button class="link" id="import">Paste team</button><button class="link" id="versions">Saved teams</button><button class="mint" id="coach"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="11" height="12" rx="2"/><path d="M3 14H2V2h11v2"/></svg>ChatGPT brief</button></div></div>
 <div id="slots"></div>
 <div class="row" id="aiBar"><div class="group"><select id="strategy" aria-label="Team strategy"><option>Balanced</option><option>Defensive</option><option>Tailwind</option><option>Trick Room</option></select><select id="replaceSlot" aria-label="Pick to replace" hidden></select><button class="mint" id="generate">Build with AI</button><button class="link" id="undo" hidden>Undo</button></div><button class="link" id="export" hidden>View sets &amp; export</button></div>
 <small id="swapLabel" hidden aria-live="polite"></small>
@@ -160,6 +160,10 @@ __SCOUT_REPLAYHTML__
 <dialog id="importBox"><div class="row"><h2>Paste team</h2><button class="close" aria-label="Close">×</button></div><p>Paste one to six Showdown sets separated by blank lines or names separated by commas. Keep items, abilities, natures, moves and SP or EV spreads. Missing moves use a tournament example or a provisional set. Check the suggested fields before playing.</p><textarea id="paste" aria-label="Team text" placeholder="Heatran, Rillaboom"></textarea><div id="error" role="alert"></div><button class="primary" id="apply">Use these Pokémon</button></dialog>
 <dialog id="promptBox"><div class="row"><h2>ChatGPT brief</h2><button class="close" aria-label="Close">×</button></div><p>Copy this into ChatGPT. Add your own moves and stat points for a more specific review. The report makes no AI calls.</p><textarea id="brief" aria-label="Coaching brief"></textarea><div id="feedback" role="status"></div><button class="primary" id="copy">Copy brief</button></dialog>
 <dialog id="buildBox"><div class="row"><h2>AI team builder</h2><button class="close" aria-label="Close">×</button></div><div id="buildResult"></div></dialog>
+<dialog id="versionBox"><div class="row"><h2>Saved teams</h2><button class="close" aria-label="Close">×</button></div>
+<p>Save up to 12 versions in this browser on this device. Save a copy of the export before clearing browser data.</p>
+<div class="group"><input id="versionName" aria-label="Version name" maxlength="48" placeholder="Version name (optional)"><button id="saveVersion" class="primary">Save current team</button></div>
+<p id="versionNote" role="status"></p><div id="versionList"></div></dialog>
 <dialog id="exportBox"><div class="row"><h2>Team sets</h2><button class="close" aria-label="Close">×</button></div><p>Showdown text with recorded moves, items, abilities and natures. Review legality and add your Stat Points.</p><textarea id="setText" aria-label="Team export" readonly></textarea><div class="group"><button class="primary" id="copySet">Copy team</button><span id="setInfo" role="status"></span></div></dialog>
 <!-- __SCOUT_LICENSE__ -->
 <script>
@@ -172,6 +176,7 @@ __SCOUT_REPLAYS__
 __SCOUT_POLICY__
 __SCOUT_MATCH__
 __SCOUT_SERIES__
+__SCOUT_JOBS__
 const E=createEngine(__SCOUT_TYPES__,__SCOUT_RULES__);
 </script>
 <script id="data" type="application/json">__SCOUT_DATA__</script>
@@ -246,10 +251,18 @@ function showSample(){
   best=matching[sampleId];
   const content=best.mons.map(([n,item,ability,nature,moves])=>'<div class="set"><b>'+esc(n)+'</b> · '+esc(item||'Item unknown')+'<small>'+esc([ability,nature].filter(Boolean).join(' · '))+'</small>'+esc(Array.isArray(moves)?moves.join(' / '):'Moves unknown')+'</div>').join('');
   $('sample').innerHTML='<div class="row"><h3>Example team</h3><small>'+(sampleId+1)+' of '+matching.length+'</small></div><p>'+esc(best.names.join(' · '))+'</p><a target="_blank" rel="noopener" href="'+url(best.event)+'">'+(best.place?'Place '+best.place:'Unranked')+' · '+esc(best.event.name)+' ↗</a><div class="group" style="margin-top:12px"><button class="load" id="load">Use this six</button><button id="another" '+(matching.length<=1?'disabled':'')+'>Next sheet</button></div><details><summary>Moves, items and abilities</summary>'+content+'</details>';
-  $('load').onclick=()=>{applyRoster(best.names,best.mons,'Tournament sheet');};
+  const issue=E.sheetIssue(best.mons);
+  if(issue){
+    $('load').disabled=true;
+    const note=document.createElement('p');
+    note.className='warn';
+    note.textContent='Registration only · '+issue+'. Try the next sheet for a playable example.';
+    $('load').parentElement.after(note);
+  }else $('load').onclick=()=>{applyRoster(best.names,best.mons,'Tournament sheet');};
   $('another').onclick=()=>{sampleId++;showSample();};
 }
 function redraw(){
+  if(location.hash!=='#matchups'&&lab.busy)cancelLabTask();
   const reviewing=location.hash==='#replays';
   $('replayPane').hidden=!reviewing;
   $('replayLink').setAttribute('aria-current',reviewing?'page':'false');
@@ -272,6 +285,7 @@ function redraw(){
   $('scope').hidden=!selected.length;
   if(!selected.length){
     chartDays=[];sheets=[];matching=[];model=null;
+    cancelLabTask();lab.signature='';
     for(const id of ['court','teamView','history','historyHead','labPane','battlePane'])$(id).hidden=true;
     clearBattle();
     return;
@@ -353,12 +367,14 @@ $('coach').onclick=()=>{
     'The most common field picks were '+ranking.slice(0,8).map(x=>x.n+' '+x.total+'/'+sheets.length).join(', ')+'.'
   ];
   if(chosenSets.size){
-    lines.push('Here are my selected sets. Stat Points are unspecified.',E.exportText([...chosenSets.values()]));
+    const sets=core.map(n=>chosenSets.get(n)).filter(Boolean);
+    const supplied=sets.filter(m=>m[5]).length;
+    lines.push('Here are my selected sets. '+(supplied?'Keep the '+supplied+' supplied SP or EV spread(s). Only unlisted spreads are unknown.':'Stat Points are unspecified.'),E.exportText(sets));
   }else if(matching.length){
     lines.push('These example sets come from a tournament. My own sets may differ. '+url(best.event));
     for(const [n,item,ability,nature,moves] of best.mons)lines.push([n,item,ability,nature,Array.isArray(moves)?moves.join(', '):''].filter(Boolean).join(' / '));
   }
-  lines.push('Distinguish observations from hypotheses. These data omit stat spreads, leads, actual four picks and turn logs. Do not invent calculations, wins, legality checks or simulations. Flag any assumptions, including format validity.',
+  lines.push('Distinguish observations from hypotheses. Tournament sheets omit stat spreads, leads, actual four picks and turn logs. Do not invent calculations, wins, legality checks or simulations. Flag any assumptions, including format validity.',
   'Propose a complete six if needed, two lead pairs with the other two picks for each, and a speed-control plan. Suggest one change, what it may cost, and three practice matchups to test before and after. Ask for my precise sets where necessary.');
   $('brief').value=lines.join('\n');$('feedback').textContent='';$('promptBox').showModal();
 };

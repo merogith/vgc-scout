@@ -5,11 +5,35 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
+import secrets
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import unittest
 from scout import SNAPSHOT, collect, report, candidate
 from test_scout import event,team
 
 ROOT = Path(__file__).parent.resolve()
+
+
+class BrowserCheck(BaseHTTPRequestHandler):
+    """Serve the generated HTML only, and accept one test status on loopback."""
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path != self.server.path:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header("Content-Type","text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(self.server.page)
+
+    def do_POST(self):
+        if self.path != self.server.path:
+            return self.send_error(404)
+        self.server.result = self.rfile.read(min(3000,int(self.headers["Content-Length"]))).decode()
+        self.send_response(204)
+        self.end_headers()
 
 
 class Quality(unittest.TestCase):
@@ -80,12 +104,30 @@ class Quality(unittest.TestCase):
             page=base/"index.html"
             report(json.loads(SNAPSHOT.read_bytes()),page)
             smoke=(ROOT/"smoke.js").read_text(encoding="utf-8")
-            html=page.read_text(encoding="utf-8").replace("</body>","<script>"+smoke+"</script></body>")
-            page.write_text(html,encoding="utf-8")
-            for width in (320,1280):
-                result=subprocess.run([binary,"--headless=new","--disable-gpu","--no-first-run",
-                    "--disable-background-networking","--disable-extensions","--disable-dev-shm-usage",
-                    "--user-data-dir="+str(base/("profile"+str(width))),"--window-size="+str(width)+",920",
-                    "--virtual-time-budget=12000","--dump-dom",page.as_uri()],
-                    encoding="utf-8",errors="replace",capture_output=True,timeout=90,check=True)
-                self.assertTrue('data-qa="pass"' in result.stdout[:3000],result.stdout[:180]+result.stdout[-450:])
+            # Headless virtual time can expire while a worker is still running.
+            # Use a real deadline and wait for the actual smoke script to finish.
+            html=page.read_text(encoding="utf-8").replace("</body>","<script>"+smoke.rstrip().removesuffix(";")+
+                ".then(()=>fetch(location.pathname,{method:'POST',body:document.documentElement.dataset.qa==='pass'?'pass':document.body.textContent.slice(0,2000)}))</script></body>")
+            with HTTPServer(("127.0.0.1",0),BrowserCheck) as server:
+                server.timeout=.5
+                server.page=html.encode()
+                for width in (320,1280):
+                    server.result=None
+                    server.path="/"+secrets.token_hex(16)
+                    url=f"http://127.0.0.1:{server.server_port}{server.path}"
+                    with subprocess.Popen([binary,"--headless=new","--disable-gpu","--no-first-run",
+                            "--disable-background-networking","--disable-extensions","--disable-dev-shm-usage",
+                            "--user-data-dir="+str(base/("profile"+str(width))),"--window-size="+str(width)+",920",
+                            url],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as browser:
+                        try:
+                            end=time.monotonic()+90
+                            while server.result is None and browser.poll() is None and time.monotonic()<end:
+                                server.handle_request()
+                            self.assertEqual(server.result,"pass",f"Browser QA at {width}px · {server.result}")
+                        finally:
+                            if browser.poll() is None:
+                                browser.terminate()
+                                try:
+                                    browser.wait(timeout=5)
+                                except subprocess.TimeoutExpired:
+                                    browser.kill()

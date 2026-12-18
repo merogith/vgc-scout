@@ -62,6 +62,17 @@
 <div class="keyThreat" id="keyThreat"></div>
 <div id="leadCoverage" aria-live="polite"></div>
 <div id="openingOdds"></div>
+<details id="speedPanel"><summary>Speed order for all 12 Pokémon</summary>
+<div class="group speedControls">
+<label><input type="checkbox" id="speedWind"> Your Tailwind</label>
+<label><input type="checkbox" id="rivalWind"> Rival Tailwind</label>
+<label><input type="checkbox" id="speedRoom"> Trick Room</label>
+<label><input type="checkbox" id="speedMega"> Project lead Megas</label>
+<label>Weather<select id="speedWeather"><option value="">None</option><option value="rain">Rain</option><option value="sun">Sun</option><option value="sand">Sand</option><option value="snow">Snow</option></select></label>
+</div>
+<div id="speedOrder"></div>
+<p class="sub">Equal priority only. A dot marks a selected lead. Missing spreads use 11 points per stat. Weather covers Swift Swim, Chlorophyll, Sand Rush and Slush Rush.</p>
+</details>
 <details><summary>How the four are ranked</summary><p>All 15 groups of four are checked against the opposing six. Each lead pair is then scored against three likely opposing pairs. The model considers one projected Mega per side, field conditions, speed control, friendly fire and reserve safety. It rewards a second viable lead. An opponent’s actual choices are unknown.</p></details>
 </section>
 <section class="panel simulator">
@@ -69,6 +80,7 @@
 <p>Test the selected fours in a simplified model. The share of simulated wins cannot predict a tournament win rate.</p>
 <label class="tick"><input id="autoSwitch" type="checkbox" checked> Allow tactical switches on both sides</label>
 <div class="group"><select id="trialCount" aria-label="Trials"><option value="50">50 trials</option><option value="100" selected>100 trials</option><option value="250">250 trials</option><option value="500">500 trials</option></select><button id="simulate">Run simulation</button><button id="compareLeads">Compare all six leads</button></div>
+<div class="group"><button id="compareGrid">Compare both sides’ leads</button><button id="cancelLab" hidden>Stop</button></div>
 <div id="trials" aria-live="polite"></div>
 <div id="leadResults" aria-live="polite"></div>
 <p class="sub" id="modelWarning"></p>

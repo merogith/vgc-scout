@@ -147,3 +147,61 @@ function updateStudio(){
 }
 window.addEventListener('hashchange',()=>{activeDay=-1;redraw();window.scrollTo(0,0);});
 $('period').onchange=()=>{activeDay=-1;redraw();};
+
+// Only explicit saves are persisted. Parse each stored set through the normal importer.
+const shelfKey='vgc-scout:champions-md:teams-v1';
+function openShelf(change){
+  const note=$('versionNote'),list=$('versionList');
+  list.replaceChildren();$('saveVersion').disabled=true;
+  try{
+    const original=localStorage.getItem(shelfKey);
+    const entries=JSON.parse(original||'[]');
+    if(!Array.isArray(entries)||!entries.every(x=>typeof x.name==='string'&&Array.isArray(x.members)&&x.members.length>0&&x.members.length<=6&&x.members.every(m=>typeof m.name==='string'&&typeof m.set==='string')))throw Error();
+    if(change){
+      change(entries);
+      if(entries.length)localStorage.setItem(shelfKey,JSON.stringify(entries));
+      else localStorage.removeItem(shelfKey);
+    }
+    const saved=localStorage.getItem(shelfKey);
+    note.textContent=entries.length>=12?'All 12 slots are full. Delete a version to save another.':
+      !core.length?'Pick a Pokémon to save a team.':entries.length?entries.length+' of 12 saved':'No saved teams yet.';
+    $('saveVersion').disabled=!core.length||entries.length>=12;
+    entries.forEach(({name,members,strategy},i)=>{
+      const row=document.createElement('article');
+      row.innerHTML='<div class="row"><strong>'+esc(name)+'</strong><div class="group"><button data-load>Load</button><button data-remove>Delete</button></div></div>'+
+        '<small>'+members.map(m=>esc(m.name)).join(' / ')+'</small>';
+      row.querySelector('[data-load]').onclick=()=>{
+        try{
+          const sets=[],names=members.map(({name,set})=>{
+            if(set){
+              const parsed=M.parse(set,fit(),true);
+              if(parsed.length!==1||E.formId(parsed[0][0])!==E.formId(name))throw Error();
+              sets.push(parsed[0]);return parsed[0][0];
+            }
+            if(!E.rules.forms[E.formId(name)])throw Error();
+            return aliases.get(letters(name))||E.species(name)[0];
+          });
+          if(new Set(names.map(n=>E.species(n)[2])).size!==names.length)throw Error();
+          if([...$('strategy').options].some(o=>o.value===strategy))$('strategy').value=strategy;
+          $('versionBox').close();applyRoster(names,sets,'Saved team');
+        }catch{note.textContent='This version could not be loaded under M-D rules. Your team is unchanged.';}
+      };
+      const remove=row.querySelector('[data-remove]');
+      remove.onclick=()=>{
+        if(!remove.dataset.confirm){remove.dataset.confirm='yes';remove.textContent='Confirm delete';return;}
+        if(localStorage.getItem(shelfKey)!==saved){openShelf();return;}
+        openShelf(items=>items.splice(i,1));
+      };
+      list.append(row);
+    });
+  }catch{note.textContent='Saved teams are unavailable. Use View sets & export to keep a copy.';}
+}
+$('versions').onclick=()=>{
+  $('versionName').value='';openShelf();$('versionBox').showModal();
+};
+$('saveVersion').onclick=()=>{
+  const name=$('versionName').value.trim()||core.slice(0,2).join(' + ');
+  const members=core.map(n=>({name:n,set:chosenSets.has(n)?E.exportText([chosenSets.get(n)]):''}));
+  openShelf(items=>{if(items.length<12)items.unshift({name,members,strategy:$('strategy').value});});
+  $('versionName').value='';
+};

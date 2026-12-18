@@ -180,7 +180,7 @@ def report(data, dest):
                         ("REPLAYHTML","replay.html"), ("REPLAYCSS","replay.css"), ("REPLAYUI","replay-ui.js"), ("MOVEINFO","moveinfo65.json"),
                         ("MATCH", "matchups.js"), ("LABJS", "lab.js"), ("REFERENCE", "reference.json"),
                         ("LABHTML", "lab.html"), ("LABCSS", "lab.css"), ("CALCULATOR","calculator.js"),
-                        ("SERIES", "series.js"), ("BATTLEJS", "battle.js"),
+                        ("SERIES", "series.js"), ("JOBS","jobs.js"), ("BATTLEJS", "battle.js"),
                         ("BATTLEHTML", "battle.html"), ("BATTLECSS", "battle.css"),
                         ("LICENSE", "SHOWDOWN-LICENSE.txt")):
         template = template.replace("__SCOUT_" + token + "__", (ROOT / name).read_text(encoding="utf-8"))

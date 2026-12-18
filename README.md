@@ -12,7 +12,7 @@ Compare Pokémon Champions VGC tournament rosters and build a six-Pokémon pract
 4. On a full team, select **Replace** for a single slot and compare how many shared or uncovered weaknesses remain. This keeps the other five sets when available. **Suggest sets for six** refreshes all six sets. Use **Undo** to go back, **View sets & export** for Showdown text, or **ChatGPT brief** to take the analysis to your own ChatGPT session.
 5. In **Meta trends**, compare three Pokémon by day, inspect a point, open the daily table or select a rising or falling Pokémon to plot it. The tournament filter applies to both pages. Time windows apply to the charts and end on the last sampled day.
 
-Team selections stay in the tab and disappear on reload. Check legality and assign Stat Points before playing.
+Unsaved changes disappear on reload. Choose **Saved teams** to keep up to 12 named versions in this browser, including partial picks, supplied sets, spreads and strategy. Load a version to compare it or select Delete and confirm to remove it. Only explicit saves use local storage. Browser cleanup or changing device, site or browser profile can remove access. Keep a text export for portability. A registration flagged as incompatible stays in usage statistics with a reason and cannot be loaded as a playable example.
 
 ## Battle tests against Limitless teams
 
@@ -30,6 +30,10 @@ Treat these experiments as practice ideas. Additional rosters are held out of th
 2. Select a tournament opponent from up to 40 frequent rosters in the current sample or paste six on either side. Each opposing preset uses one submitted sheet. In Matchups, Showdown moves are used. Names without moves use frequent sets from the filtered sample. Unsupported pasted move names are rejected. Tournament sheet moves that cannot be modeled appear in a warning.
 3. The first options recommend a four and two leads on each side. All 15 groups of four are ranked against the entire opposing six using expected attack pressure, incoming risk, backup options and support roles. Each four has six possible leads. Change either plan, then select an attack matrix cell for the best modeled move in each direction.
 4. **Run simulation** tests the chosen plans in 50, 100, 250 or 500 trials and shows the first turn log. **Compare all six leads** runs 100 trials per pair against the same opposing plan. Select a row to rerun that opening. The seed is fixed for reproducibility. The win share describes these simulated trials. See the separate roster forecast for the historical model.
+5. **Compare both sides’ leads** checks the six openings for each selected four against one another. Each cell represents 50 trials at seed 182, with the current reserve orders and switching setting. Select a cell to rerun those exact plans and inspect the first trial. Rows are your leads and columns are the opponent’s. A share of wins is a practice result. Draws count toward the total.
+6. **Speed order for all 12 Pokémon** compares the rosters at equal priority. Adjust each side’s Tailwind, weather, Trick Room and projected lead Megas independently for this view. These controls do not override the simulator or calculator. The dot identifies an active lead.
+
+The page runs simulations in a background worker with a local fallback for browsers that restrict workers. Stop cancels the active run. Selecting a different plan clears the previous comparisons. The simulator limits First Impression and Fake Out to entry, locks Choice moves until switching and excludes status moves for Assault Vest holders. An actor without a usable modeled move can wait. The log reader handles slot swaps and direct HP changes. Training rows collected with older parsers are retained.
 
 ### Phase 6.5 move and target predictions
 

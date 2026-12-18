@@ -102,3 +102,7 @@ nav a:hover{color:var(--blue);background:#e5edfc}
   .risk b{width:68px}.risk{gap:8px}
   #analysis,#history .panel{margin-bottom:13px}
 }
+#versionList article{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+#versionList .row{flex-wrap:wrap;gap:6px;margin-bottom:5px}
+#versionList button{padding:6px 10px}
+#versionList [data-remove]{color:#99401b}

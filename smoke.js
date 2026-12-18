@@ -2,6 +2,10 @@
   function check(condition,message){if(!condition)throw Error(message);}
   function select(id,v){$(id).value=v;$(id).dispatchEvent(new Event('change'));}
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  async function until(done,label){
+    for(let i=0;i<600&&!done();i++)await wait(40);
+    check(done(),label);
+  }
   try{
     check(selected.every(e=>E.regulation(e)!=='conflict'),'conflicts in default');
     select('confidence','all');
@@ -13,6 +17,11 @@
     check(selected.every(e=>e.players>=24),'minimum size');
     select('size','16');
     $('clear').click();
+    const invalid=matching.findIndex(s=>E.sheetIssue(s.mons));
+    if(invalid>=0){
+      sampleId=invalid;showSample();
+      check($('load').disabled&&$('sample').textContent.includes(E.sheetIssue(best.mons)),'unusable sheet presented as playable');
+    }
     document.querySelector('#results [data-pick]').click();
     check(core.length===1,'manual pick');$('undo').click();
     check(core.length===0,'undo manual');
@@ -20,6 +29,13 @@
     $('generate').click();await wait(180);
     $('acceptBuild').click();
     check(core.length===6&&chosenSets.size===6,'builder');
+    $('versions').click();
+    $('saveVersion').click();
+    check($('versionList').querySelector('[data-load]'),'saved lineup');
+    $('versionBox').close();
+    const saved=E.exportText([...chosenSets.values()]);
+    $('clear').click();$('versions').click();$('versionList').querySelector('[data-load]').click();
+    check(E.exportText([...chosenSets.values()])===saved,'restore saved sets');
     const old=core.slice();
     select('replaceSlot',old[2]);
     check($('swapLabel').textContent.includes(old[2]),'full label');
@@ -41,6 +57,15 @@
     check($('rosterForecast').textContent.includes('forecast'),'separate forecast');
     check($('rosterForecast').querySelector('[data-source]'),'forecast provenance');
     check($('leadCoverage').querySelectorAll('li').length===3,'compare rival openings');
+    check($('speedOrder').children.length===12,'speed comparison');
+    const speedList=()=>Array.from($('speedOrder').children,x=>Number(x.dataset.speed));
+    const normal=speedList();
+    check(normal.every((n,i)=>!i||n<=normal[i-1]),'fastest first');
+    $('speedRoom').click();
+    check(speedList().join()===normal.slice().reverse().join(),'room order');
+    $('speedRoom').click();$('speedWind').click();
+    check(speedList().reduce((s,n)=>s+n)>normal.reduce((s,n)=>s+n),'tailwind speed');
+    $('speedWind').click();
     check($('stressSP').checked&&!$('roomSP').checked,'unknown SP scenarios');
     select('calcWeather','rain');
     const preSpread=E.exportText(lab.mine);
@@ -60,14 +85,26 @@
     check(sideInfo('our').ordered[2]===orderOriginal[3],'reserve control');
     $('ourBack').click();
     check(document.documentElement.scrollWidth<=innerWidth+1,'matchup overflow');
-    $('simulate').click();await wait(500);
+    $('simulate').click();
+    await until(()=>!$('simulate').disabled,'simulation finished');
     check($('trials').textContent.includes('100 trials'),'trial results');
+    check(idleWorker instanceof Worker,'simulation ran on the browser main thread');
     check($('trials').textContent.includes('switches'),'tactical switches');
     $('autoSwitch').click();
     check(!$('trials').textContent,'switch setting invalidates results');
     $('autoSwitch').click();
-    $('compareLeads').click();await wait(1500);
+    $('compareLeads').click();await until(()=>!$('compareLeads').disabled,'lead comparison finished');
     check($('leadResults').querySelectorAll('button').length===6,'compare lead pairs');
+    $('compareGrid').click();$('cancelLab').click();await wait(60);
+    check(!$('simulate').disabled&&!$('leadResults').textContent,'cancel opening grid');
+    $('compareGrid').click();await until(()=>!$('compareGrid').disabled,'grid comparison finished');
+    const cells=$('leadResults').querySelectorAll('[data-grid]');
+    check(cells.length===36,'all opposing openings');
+    const gridPercent=cells[35].textContent;
+    check(document.documentElement.scrollWidth<=innerWidth+1,'grid overflow');
+    cells[35].click();await until(()=>!$('simulate').disabled,'grid replay finished');
+    check($('ourLead').value==='5'&&$('theirLead').value==='5'&&$('trials').textContent.includes('50 trials'),'replay grid pair');
+    check($('trials').querySelector('strong').textContent.includes('('+parseFloat(gridPercent).toFixed(1)+'%)'),'grid disagrees with rerun');
     select('ourFour','1');
     check(!$('leadResults').textContent,'old lead comparison');
     check(!$('trials').textContent.includes('100 trials'),'stale result');
@@ -82,17 +119,24 @@
     $('runBattle').click();$('stopBattle').click();await wait(100);
     check(!$('runBattle').disabled&&!$('battleScore').textContent,'cancel');
     $('runBattle').click();
-    for(let i=0;i<80&&$('runBattle').disabled;i++)await wait(80);
+    await until(()=>!$('runBattle').disabled,'coach finished');
     const buttons=document.querySelectorAll('[data-replay]');
     check(buttons.length>0&&buttons.length<=5,'ranked opponents');
     check($('battleScore').textContent.includes((50*buttons.length)+' simulations'),'aggregate');
     check($('battleCoach').querySelector('[data-opening]'),'lead advice');
     check($('battleCoach').querySelector('.validation')&&$('battleScore').querySelector('.limits'),'validation evidence');
     check(document.documentElement.scrollWidth<=innerWidth+1,'battle overflow');
-    buttons[0].click();await wait(250);
+    buttons[0].click();await wait(100);
+    await until(()=>!$('simulate').disabled,'retest selected opponent');
     check(!$('labPane').hidden&&$('trials').textContent.includes('50 trials'),'replay');
     $('battleLink').click();await wait(100);
     check($('battleScore').textContent,'retained series');
+    buttons[0].click();await wait(100);
+    await until(()=>!$('simulate').disabled,'second retest');
+    select('size','24');
+    check($('opponent').selectedIndex>=0&&!$('trials').textContent,'old tournament persisted after filtering');
+    select('size','16');
+    $('battleLink').click();await wait(100);
     select('battlePool','top8');
     check(!$('battleScore').textContent&&!$('battleCoach').textContent,'stale advice');
     $('battlePaste').click();
@@ -108,6 +152,9 @@
     check(core.join()===old.join(),'roster retained');
     $('import').click();$('paste').value=pasted;$('apply').click();
     check(chosenSets.size===6&&chosenSets.get(core[0])[5].values.spe===32,'builder discarded a pasted set');
+    $('coach').click();
+    check(!$('brief').value.includes('Stat Points are unspecified')&&$('brief').value.includes('32 Spe'),'brief contradicts provided SP');
+    $('promptBox').close();
     $('testTeam').click();await wait(140);
     check(!$('battlePane').hidden&&E.exportText(lab.mine)===pasted,'builder lost custom moves in battle test');
     $('runBattle').click();

@@ -67,6 +67,7 @@ function enterLab(){
   refreshLab();
 }
 function refreshLab(keepCalc=false){
+  cancelLabTask();
   showSets('ownSet',lab.mine);showSets('rivalSet',lab.theirs);
   lab.report=null;$('labStatus').textContent='';
   try{
@@ -100,6 +101,7 @@ function updateLeads(side){
   plan.pairs.forEach((p,i)=>el.add(new Option(p.lead.map(n=>team[n].name).join(' + '),String(i))));
 }
 function previewPlan(){
+  cancelLabTask();
   lab.epoch++;$('trials').textContent='';$('simulate').disabled=false;
   lab.round++;$('leadResults').textContent='';$('compareLeads').disabled=false;
   const r=lab.report,omitted=[],passive=[];
@@ -120,6 +122,7 @@ function previewPlan(){
   $('modelWarning').textContent=flags.join(' ');
   const own=sideInfo('our'),other=sideInfo('their'),answers=[];
   studyOpening(own,other);
+  speedOrder();
   for(const j of other.ordered){
     const picks=own.ordered.map(i=>({i,attack:r.matrix[i][j],risk:r.threats[j][i]}));
     picks.sort((a,b)=>(b.attack.expected-.65*b.risk.expected)-(a.attack.expected-.65*a.risk.expected));
@@ -192,38 +195,142 @@ $('labApply').onclick=()=>{
     if(location.hash==='#battles')enterBattle();
   }catch(e){$('labError').textContent=e.message;}
 };
-$('simulate').onclick=()=>{
-  const epoch=++lab.epoch,box=$('trials'),count=Number($('trialCount').value);
-  $('simulate').disabled=true;box.textContent='Testing both plans…';
-  setTimeout(()=>{
-    if(epoch!==lab.epoch)return;
+// The core script is static. Team and replay data travel only in structured messages.
+let idleWorker;
+function startTask(job,progress){
+  let worker,stopped=false,finish;
+  const promise=new Promise((resolve,reject)=>{
+    finish=resolve;
+    const fallback=async()=>{
+      try{
+        const it=calculateJob(E,M,job);
+        while(!stopped){
+          const step=it.next();
+          if(step.done){resolve(step.value);return;}
+          progress(step.value);
+          await new Promise(r=>setTimeout(r,5));
+        }
+      }catch(e){reject(e);}
+    };
     try{
-      const r=M.simulate(lab.report,sideInfo('our').ordered,sideInfo('their').ordered,count,182,{switching:$('autoSwitch').checked});
+      worker=idleWorker;idleWorker=null;
+      const init=worker?{}:{reference:reference6,actions:decisionModel.actions};
+      if(!worker){
+        const code=$('data').previousElementSibling.textContent;
+        const src=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+        try{worker=new Worker(src);}finally{URL.revokeObjectURL(src);}
+      }
+      worker.onerror=e=>{
+        e.preventDefault();worker.terminate();
+        if(!stopped)fallback();
+      };
+      worker.onmessage=({data})=>{
+        if(stopped)return;
+        if(data.error){worker.terminate();reject(Error(data.error));return;}
+        if(!data.done){progress(data);return;}
+        worker.onmessage=worker.onerror=null;
+        if(idleWorker)idleWorker.terminate();
+        idleWorker=worker;worker=null;resolve(data.value);
+      };
+      worker.postMessage({job,...init});
+    }catch{worker?.terminate();fallback();}
+  });
+  return {promise,cancel(){stopped=true;worker?.terminate();finish(null);}};
+}
+function labBusy(value){
+  lab.busy=value;
+  for(const id of ['simulate','compareLeads','compareGrid'])$(id).disabled=value;
+  $('cancelLab').hidden=!value;
+}
+function cancelLabTask(){
+  if(!lab.busy)return;
+  lab.task.cancel();lab.task=null;labBusy(false);
+  $('trials').textContent=$('leadResults').textContent='';
+}
+$('cancelLab').onclick=cancelLabTask;
+function orders(side,all){
+  if(!all)return [side.ordered];
+  return side.plan.pairs.map((_,i)=>{
+    const row=M.order(side.plan,i);
+    if(side.reversed)[row[2],row[3]]=[row[3],row[2]];
+    return row;
+  });
+}
+function displayGrid(rows,own,other){
+  const pair=(side,ids)=>ids.slice(0,2).map(i=>side.team[i].name).join(' + ');
+  const key=(side,prefix)=>side.plan.pairs.map((p,i)=>'<div><b>'+prefix+(i+1)+'</b> '+esc(pair(side,p.lead))+'</div>').join('');
+  const head=other.plan.pairs.map((p,j)=>'<th scope="col">B'+(j+1)+'</th>').join('');
+  const lines=own.plan.pairs.map((p,i)=>{
+    const group=rows.filter(x=>x.i===i);
+    return '<tr><th scope="row">A'+(i+1)+'</th>'+group.map(x=>{
+      const detail=pair(own,x.ours)+' vs '+pair(other,x.theirs)+' · '+x.wins+' W · '+x.losses+' L · '+x.draws+' D';
+      return '<td><button data-grid="'+x.i+','+x.j+'" class="'+(x.wins>25?'ahead':x.losses>25?'behind':'level')+
+        '" title="'+esc(detail)+'" aria-label="'+esc(detail)+'">'+(2*x.wins)+'%</button></td>';
+    }).join('')+'</tr>';
+  }).join('');
+  $('leadResults').innerHTML='<h3>Opening matchups</h3><p>Your simulated win share over 50 trials per cell. Rows are yours, columns are the opponent’s. Select a cell to inspect the turn log.</p>'+
+    '<div class="gridKeys"><div>'+key(own,'A')+'</div><div>'+key(other,'B')+'</div></div>'+
+    '<table class="leadGrid" aria-label="Win share by lead pair"><thead><tr><th scope="col">A / B</th>'+head+'</tr></thead><tbody>'+lines+'</tbody></table>';
+  for(const button of $('leadResults').querySelectorAll('[data-grid]'))button.onclick=()=>{
+    const [i,j]=button.dataset.grid.split(',');
+    $('ourLead').value=i;$('theirLead').value=j;$('trialCount').value='50';
+    previewPlan();$('simulate').click();
+  };
+}
+async function runLabTask(type){
+  if(lab.busy||!lab.report)return;
+  const own=sideInfo('our'),other=sideInfo('their'),single=type==='single',grid=type==='grid';
+  const count=single?Number($('trialCount').value):grid?50:100;
+  const box=$(single?'trials':'leadResults');
+  labBusy(true);box.textContent='Testing both plans…';
+  const task=lab.task=startTask({type,count,switching:$('autoSwitch').checked,team:lab.mine,rival:lab.theirs,
+    left:orders(own,!single),right:orders(other,grid)},p=>{box.textContent=p.status;});
+  try{
+    const result=await task.promise;
+    if(task!==lab.task)return;
+    if(grid){displayGrid(result,own,other);return;}
+    if(single){
+      const r=result;
       const pct=n=>(100*n/count).toFixed(1)+'%';
       box.innerHTML='<div class="scoreline"><strong>You · '+r.wins+' wins ('+pct(r.wins)+')</strong><span>'+r.draws+' draws</span><strong>Opponent · '+r.losses+' wins ('+pct(r.losses)+')</strong></div>'+
         '<div class="outcomes"><span style="width:'+pct(r.wins)+'"></span><span style="width:'+pct(r.draws)+'"></span><span style="width:'+pct(r.losses)+'"></span></div>'+
         '<small>'+count+' trials · '+(r.turns/count).toFixed(1)+' turns on average · '+r.switches+' tactical switches in total · seed '+r.seed+'</small>'+
         '<details><summary>First simulation · turn log</summary><ol>'+r.trace.map(t=>'<li>Turn '+t.turn+' · '+t.remaining.join(' vs ')+' left'+t.notes.map(n=>'<small>'+esc(n)+'</small>').join('')+'</li>').join('')+'</ol></details>';
-    }catch(e){box.textContent=e.message;}
-    finally{$('simulate').disabled=false;}
-  },35);
-};
-$('compareLeads').onclick=async()=>{
-  const id=++lab.round,box=$('leadResults'),own=sideInfo('our'),other=sideInfo('their'),rows=[];
-  $('compareLeads').disabled=true;
-  try{
-    for(let i=0;i<6;i++){
-      box.textContent='Comparing lead pair '+(i+1)+' of 6…';
-      await new Promise(resolve=>setTimeout(resolve,12));
-      if(id!==lab.round)return;
-      rows.push(M.tryLead(lab.report,own.plan,i,other.ordered,own.reversed,{switching:$('autoSwitch').checked}));
+      return;
     }
+    const rows=result.map(x=>({...x,index:x.i,lead:x.ours.slice(0,2)}));
     rows.sort((a,b)=>b.wins-a.wins||a.losses-b.losses);
     box.innerHTML='<h3>Lead comparison</h3><p>100 trials per pair against the same opponent plan. Results show wins, losses and draws. Small gaps can be random. Select a pair to use it.</p>'+
       rows.map(row=>'<button data-pair="'+row.index+'" aria-pressed="'+(String(row.index)===$('ourLead').value)+'"><span>'+row.lead.map(i=>esc(own.team[i].name)).join(' + ')+'</span><b>'+row.wins+' W · '+row.losses+' L · '+row.draws+' D</b><i style="width:'+row.wins+'%"></i></button>').join('');
     for(const button of box.querySelectorAll('button'))button.onclick=()=>{
-      $('ourLead').value=button.dataset.pair;previewPlan();$('simulate').click();
+      $('ourLead').value=button.dataset.pair;$('trialCount').value='100';previewPlan();$('simulate').click();
     };
-  }catch(e){box.textContent=e.message;}
-  finally{if(id===lab.round)$('compareLeads').disabled=false;}
-};
+  }catch(e){if(task===lab.task)box.textContent=e.message;}
+  finally{if(task===lab.task){lab.task=null;labBusy(false);}}
+}
+$('simulate').onclick=()=>runLabTask('single');
+$('compareLeads').onclick=()=>runLabTask('leads');
+$('compareGrid').onclick=()=>runLabTask('grid');
+
+function speedOrder(){
+  if(!lab.report)return;
+  const room=$('speedRoom').checked,weather=$('speedWeather').value;
+  const rows=['our','their'].flatMap(side=>{
+    const {team,ordered}=sideInfo(side);
+    const leads=ordered.slice(0,2),mega=$('speedMega').checked?leads.find(i=>team[i].evolved):-1;
+    const wind=$(side==='our'?'speedWind':'rivalWind').checked;
+    return team.map((base,i)=>{
+      const p=i===mega?base.evolved:base;
+      const speed=M.effectiveSpeed(p,{weather})*(wind?2:1);
+      return {side,speed,name:p.form,lead:leads.includes(i)};
+    });
+  });
+  rows.sort((a,b)=>(room?-1:1)*(b.speed-a.speed));
+  const top=Math.max(...rows.map(x=>x.speed));
+  $('speedOrder').innerHTML=rows.map((x,i)=>{
+    const tie=[rows[i-1],rows[i+1]].some(y=>y?.speed===x.speed);
+    return '<div class="'+x.side+'" data-speed="'+x.speed+'"><span>'+(x.side==='our'?'You':'Rival')+'</span><span>'+
+      (x.lead?'● ':'')+esc(x.name)+'</span><i style="width:'+(100*x.speed/top)+'%"></i><b>'+(tie?'Tie · ':'')+x.speed+'</b></div>';
+  }).join('');
+}
+for(const id of ['speedRoom','speedWind','rivalWind','speedWeather','speedMega'])$(id).onchange=speedOrder;

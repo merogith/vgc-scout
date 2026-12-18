@@ -14,13 +14,16 @@ function createMatchups(E,reference,actionModel){
     return guardCache.get(k);
   }
   const key=E.key;
-  const {damage,compare,optimize,variable,meta}=(typeof module==='object'?require('./damage'):createDamage)(E,member);
+  const {damage,compare,optimize,speed:effectiveSpeed,variable,meta}=(typeof module==='object'?require('./damage'):createDamage)(E,member);
   const trainForecast=(typeof module==='object'?require('./forecast'):createForecast)(E);
   const support=new Set(['tailwind','trickroom','protect','detect','followme','ragepowder','helpinghand',
     'calmmind','nastyplot','swordsdance','haze','wideguard','auroraveil','reflect','lightscreen',
     'encore','partingshot','raindance','sunnyday','snowscape','sandstorm','substitute','spikyshield','banefulbunker',
     'recover','roost','slackoff','lifedew','irondefense','dragondance','bulkup','taunt','willowisp']);
   const pivots=new Set(['uturn','voltswitch','flipturn']);
+  const choiceItems=new Set(['choiceband','choicespecs','choicescarf']);
+  const entryOnly=id=>id==='fakeout'||id==='firstimpression';
+  const allowed=(m,id)=>(m.fresh||!entryOnly(id))&&(!m.lock||m.lock===id);
   const heals=new Set(['roost','recover','slackoff','lifedew']);
   const natures='hardy lonely brave adamant naughty bold docile relaxed impish lax timid hasty serious jolly naive modest mild quiet bashful rash calm gentle sassy careful quirky'.split(' ');
   const immunity={levitate:'Ground',flashfire:'Fire',wellbakedbody:'Fire',waterabsorb:'Water',stormdrain:'Water',
@@ -46,6 +49,7 @@ function createMatchups(E,reference,actionModel){
       let [type,category,power,accuracy,priority,spread]=entry;
       power=E.rules.powers[id]??power;
       if(category==='Status'){
+        if(held==='assaultvest'){skipped.push(label);continue;}
         if(support.has(id))tools.push(id);
         else skipped.push(label);
         continue;
@@ -118,6 +122,12 @@ function createMatchups(E,reference,actionModel){
     }
     const sets=blocks.map(block=>{
       const lines=block.trim().split('\n').map(l=>l.trim());
+      for(const line of lines.slice(1)){
+        if(!/^(?:-\s*.+|[^:@]+:.*|\w+ Nature)$/i.test(line)||line.includes('@'))
+          throw Error('Unrecognized line · '+line+'. Put a blank line between Pokémon.');
+      }
+      if(lines.filter(l=>/^Ability:/i.test(l)).length>1)throw Error('Use one ability per set.');
+      if(lines.filter(l=>/ Nature$/i.test(l)).length>1)throw Error('Use one nature per set.');
       const [label,item]=lines[0].split(/\s*@\s*/);
       const n=label.trim().replace(/\s+\([MF]\)$/i,'').replace(/^.*\(([^)]+)\)$/,'$1').trim();
       const resolved=aliases.get(key(n))||E.species(n)?.[0];
@@ -332,7 +342,7 @@ function createMatchups(E,reference,actionModel){
         for(const foe of foes){
           if(foe.hp<=0)continue;
           for(const move of foe.p.moves){
-            if(move.id==='fakeout')continue;
+            if(!allowed(foe,move.id))continue;
             threat=Math.max(threat,pressure(1-side,foe,candidate,move,true)*move.accuracy);
           }
           const fast=room?pace(candidate,side)<pace(foe,1-side):pace(candidate,side)>pace(foe,1-side);
@@ -365,14 +375,14 @@ function createMatchups(E,reference,actionModel){
           for(const foe of foes){
             let risk=0,attack=null;
             for(const move of foe.p.moves){
-              if(move.id==='fakeout'&&!foe.fresh)continue;
+              if(!allowed(foe,move.id))continue;
               const hit=pressure(1-side,foe,m,move,field.length>1)*move.accuracy;
               if(hit>risk){risk=hit;attack=move;}
             }
             if(!attack)continue;
             risks.push({foe,attack,risk});
             const first=room?pace(m,side)<pace(foe,1-side):pace(m,side)>pace(foe,1-side);
-            if(p.moves.some(move=>(move.id!=='fakeout'||m.fresh)&&move.accuracy>=.85&&
+            if(p.moves.some(move=>allowed(m,move.id)&&move.accuracy>=.85&&
               (move.priority>attack.priority||(move.priority===attack.priority&&first))&&
               rolls(side,m,foe,move,foes.length>1).min>=Math.round(foe.hp*foe.p.hp)))immediate=true;
           }
@@ -450,13 +460,14 @@ function createMatchups(E,reference,actionModel){
             mon.protected=false;mon.redirect=false;mon.skip=false;mon.help=1;
             let best={score:0,kind:'wait',priority:0};
             const option=(kind,priority,score,extras={})=>{
+              if(mon.lock&&mon.lock!==(extras.move?.id||kind))return;
               if(mon.taunt&&kind!=='attack')return;
               if(mon.encore&&(extras.move?.id||kind)!==mon.last)return;
               const jitter=score*(.82+.36*random());
               if(jitter>best.score)best={score:jitter,kind,priority,...extras};
             };
             for(const move of p.moves){
-              if(move.id==='fakeout'&&!mon.fresh)continue;
+              if(!allowed(mon,move.id))continue;
               const priority=move.id==='grassyglide'&&terrain==='Grass'?1:move.priority;
               if(priority>0&&enemies.some(t=>t.p.trait==='armortail'))continue;
               for(const target of enemies){
@@ -519,6 +530,7 @@ function createMatchups(E,reference,actionModel){
           mon.lastGuard=kind==='guard'||kind==='wideguard';
           if(mon.encore)mon.encore--;
           if(kind!=='wait')mon.last=move?.id||kind;
+          if(kind!=='wait'&&choiceItems.has(mon.p.held))mon.lock=mon.last;
           if(heals.has(kind)){
             for(const ally of active[side])if(ally.hp>0&&(ally===mon||kind==='lifedew'))
               ally.hp=Math.min(1,ally.hp+Math.floor(ally.p.hp/(kind==='lifedew'?4:2))/ally.p.hp);
@@ -650,6 +662,6 @@ function createMatchups(E,reference,actionModel){
     const {wins,losses,draws}=simulate(report,four,opponent,100,182,options);
     return {lead:four.slice(0,2),index,wins,losses,draws};
   }
-  return {member,strongest,parse,analyze,order,simulate,tryLead,damage,compare,optimize,trainForecast};
+  return {member,strongest,parse,analyze,order,simulate,tryLead,damage,compare,optimize,effectiveSpeed,trainForecast};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createMatchups;

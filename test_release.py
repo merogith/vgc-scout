@@ -5,6 +5,9 @@ from scout import collect,entry
 from test_scout import event,team
 
 class Release(unittest.TestCase):
+    def test_audit(self):
+        subprocess.run(["node","--test","test_audit.cjs"],cwd=Path(__file__).parent,check=True,timeout=90)
+
     def test_imports_and_simulation(self):
         subprocess.run(["node","--test","test_release.cjs"],cwd=Path(__file__).parent,check=True,timeout=90)
 

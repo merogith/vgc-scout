@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
+import time
 
 ROOT = Path(__file__).resolve().parent
 SNAP = ROOT / "snapshot"
@@ -81,11 +82,30 @@ def git(*args):
         "credential.helper=!gh auth git-credential", *args], cwd=ROOT, text=True).strip()
 
 
+def recent_runs():
+    return json.loads(subprocess.check_output([
+        "gh","run","list","-R","merogith/vgc-scout","--branch","main",
+        "--workflow","scout.yml","--limit","10","--json","headSha,conclusion,status"],text=True))
+
+
+def wait_for_refresh(read=recent_runs, pause=time.sleep, attempts=31):
+    """Avoid racing the scheduled job's snapshot commit, including during a long fit."""
+    for i in range(attempts):
+        if all(r["status"]=="completed" for r in read()):
+            return i>0
+        if i+1 < attempts:
+            if not i:
+                print("Waiting for the current GitHub refresh",flush=True)
+            pause(30)
+    raise TimeoutError("GitHub refresh still active. No model files were changed.")
+
+
 def promote(run_id=None):
     if (git("remote", "get-url", "--all", "origin") != REMOTE+".git"
             or git("remote", "get-url", "--push", "--all", "origin") != REMOTE+".git"
             or git("branch", "--show-current") != "main" or git("status", "--porcelain")):
         raise ValueError("Requires a clean production checkout on main")
+    wait_for_refresh()
     git("pull", "--ff-only", "origin", "main")
     head = git("rev-parse", "HEAD")
     if head != git("rev-parse", "origin/main"):
@@ -99,6 +119,9 @@ def promote(run_id=None):
     policy = unpack(result["replay65"])
     battle = unpack(result["intel7"])
     verify(policy, battle)
+    wait_for_refresh()
+    if git("ls-remote", "--exit-code", "origin", "refs/heads/main").split()[0] != head:
+        raise ValueError("Production advanced during verification. Check the latest training snapshot.")
     export = {"model": battle, "sha256": sha256(encode(battle)).hexdigest()}
     changes = {name: encode(obj)+b"\n" for name, obj in zip(FILES, (policy, export))
                if json.loads((ROOT/name).read_bytes()) != obj}
@@ -118,8 +141,7 @@ def promote(run_id=None):
         git("push","origin","HEAD:main")
     else:
         print("Models already match. Checking for a completed deployment.")
-        runs=json.loads(subprocess.check_output(["gh","run","list","-R","merogith/vgc-scout",
-            "--workflow","scout.yml","--limit","10","--json","headSha,conclusion,status"],text=True))
+        runs=recent_runs()
         if any(r["headSha"]==head and (r["conclusion"]=="success" or r["status"]!="completed") for r in runs):
             return
     subprocess.run(["gh","workflow","run","scout.yml","-R","merogith/vgc-scout",

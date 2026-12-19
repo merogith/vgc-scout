@@ -14,6 +14,8 @@ Simulations use a small preference for attacks and targets observed in comparabl
 
 ### Daily updates and safeguards
 
+The desktop publisher waits for active GitHub refreshes before pulling and again after fitting. A wait longer than 15 minutes or a production change during verification stops model publication. Check the workflow and the latest training snapshot before retrying. This prevents a delayed daily save from being overwritten by a stale export.
+
 1. The scheduled GitHub workflow refreshes tournament and replay data. It runs tests before and after the refresh and can train locally when an exact Databricks export is unavailable.
 2. The scheduled Databricks job reads the current public revision, retrains and verifies its Delta tables, then returns compressed aggregate models and input checksums.
 3. The publishing step runs on the signed-in desktop with the Databricks SDK and GitHub CLI. It needs an online computer, a valid Databricks profile named `vgc-scout` and a clean production checkout. Run `python promote75.py --publish` to process the latest finished training job. The optional `--run` argument selects a particular parent run. No personal token is stored in this repository.

@@ -6,6 +6,17 @@ import unittest
 ROOT=Path(__file__).parent
 
 class Phase75(unittest.TestCase):
+    def test_publisher_waits_for_daily_collection_and_blocks_on_timeout(self):
+        from promote75 import wait_for_refresh
+        from unittest.mock import Mock
+        pause=Mock()
+        runs=Mock(side_effect=[[{"status":"in_progress"}],[{"status":"queued"}],[{"status":"completed"}]])
+        self.assertTrue(wait_for_refresh(runs,pause,3))
+        self.assertEqual(pause.call_count,2)
+        self.assertFalse(wait_for_refresh(lambda:[],pause,1))
+        with self.assertRaises(TimeoutError):
+            wait_for_refresh(lambda:[{"status":"pending"}],pause,2)
+
     def test_promotion_rejects_mismatched_training_or_damaged_exports(self):
         import base64,gzip,hashlib
         from promote75 import unpack,validate_inputs

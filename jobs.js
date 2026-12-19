@@ -28,9 +28,9 @@ function* calculateJob(E,M,job){
 if(typeof module!=='undefined'&&module.exports)module.exports=calculateJob;
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
   let simulator;
-  self.onmessage=({data:{job,reference,actions}})=>{
+  self.onmessage=({data:{job,reference,actions,intelligence}})=>{
     try{
-      simulator??=createMatchups(E,reference,actions);
+      simulator??=createMatchups(E,reference,actions,intelligence);
       const it=calculateJob(E,simulator,job);
       let step;
       while(!(step=it.next()).done)self.postMessage(step.value);

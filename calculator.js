@@ -15,6 +15,17 @@ function forecastFor(day){
   }
   return calculator.models.get(cutoff);
 }
+function calibratedLine(result,count){
+  const date=lab.rivalDate?.slice(0,10),blend=data.intel7.calibration;
+  if(date&&date<=blend.through)return '<small>Calibration is unavailable for dates in or before its training window.</small>';
+  const model=forecastFor(date);
+  if(model.count<100)return '<small>Calibration needs at least 100 earlier pairings.</small>';
+  const raw=(result.wins+.5*result.draws)/count;
+  const p=intel.calibrated(blend,raw,model.predict(lab.mine,lab.theirs));
+  return '<p id="calibrated7"><b>Experimental estimate · '+(100*p).toFixed(1)+'% for you</b><br>'+
+    'Fitted on '+blend.n+' earlier sets. '+Math.round(blend.prior*100)+'% roster forecast and '+
+    Math.round(blend.sim*100)+'% simulated score, counting draws as half. The counts above are practice results.</p>';
+}
 function showForecast(){
   const date=lab.rivalDate?.slice(0,10);
   const model=forecastFor(date);

@@ -1,6 +1,7 @@
 'use strict';
 // An original statistical practice model. No simulator runtime or remote service.
-function createMatchups(E,reference,actionModel){
+function createMatchups(E,reference,actionModel,intelligence=null){
+  const coach=intelligence&&(typeof module==='object'?require('./intel7'):createIntel7)(E);
   const replay=(typeof module==='object'?require('./replays'):createReplays)(reference);
   if(!actionModel&&typeof module==='object')actionModel=require('./snapshot/models65.json').policy.actions;
   const guardCache=new Map();
@@ -279,6 +280,10 @@ function createMatchups(E,reference,actionModel){
     const leftLeads=openings(own),rightLeads=openings(rivals);
     refine(own,a,b,rightLeads,threats);
     refine(rivals,b,a,leftLeads,matrix);
+    if(coach){
+      coach.advise(intelligence,own,a,b);
+      coach.advise(intelligence,rivals,b,a);
+    }
     return {a,b,matrix,threats,plans:own,rivals};
   }
   function order(plan,i){
@@ -325,8 +330,14 @@ function createMatchups(E,reference,actionModel){
         const sourceHP=hpPower.has(move.id)?source.hp:source.hp<=1/3&&['torrent','overgrow','swarm','blaze'].includes(p.trait)?.25:1;
         const targetHP=hpTarget.has(move.id)?target.hp:target.hp!==1&&['multiscale','shadowshield'].includes(t.trait)?.75:1;
         const fainted=move.id==='lastrespects'?squads[side].filter(x=>x.hp<=0).length:0;
-        const id=[source.atk,source.spa,source.def,+source.burn,target.spd,target.atk,target.def,weather,terrain,+screen,+spread,+help,
-          sourceHP,targetHP,+target.used,+source.used,fainted].join('/');
+        // Encode six stages in base 13, then the faint count and six binary flags.
+        // Common full-power positions avoid allocating a 17-field string on every hit.
+        let state=source.atk+6;
+        state=state*13+source.spa+6;state=state*13+source.def+6;
+        state=state*13+target.spd+6;state=state*13+target.atk+6;state=state*13+target.def+6;
+        const code=(state*5+fainted)*64+(+source.burn|screen<<1|spread<<2|help<<3|target.used<<4|source.used<<5);
+        const id=sourceHP===1&&targetHP===1&&!weather&&!terrain?code:
+          code+'/'+weather+'/'+terrain+'/'+sourceHP+'/'+targetHP;
         if(!cache.has(id)){
           cache.set(id,damage(p,t,move,{atk:source.atk,spa:source.spa,spd:target.spd,targetAtk:target.atk,
             sourceDef:source.def,def:target.def,burn:source.burn,
@@ -366,10 +377,14 @@ function createMatchups(E,reference,actionModel){
         let choice=null;
         for(const m of field){
           const p=m.p;
-          if(m.decoy||p.tools.includes('partingshot')||p.tools.includes('wideguard')||
-            (!p.types.includes('Ghost')&&p.held!=='shedshell'&&foes.some(t=>
+          if(!p.types.includes('Ghost')&&p.held!=='shedshell'&&foes.some(t=>
               (t.p.trait==='shadowtag'&&p.trait!=='shadowtag')||(t.p.trait==='arenatrap'&&grounded(p))||
-              (t.p.trait==='magnetpull'&&p.types.includes('Steel')))))continue;
+              (t.p.trait==='magnetpull'&&p.types.includes('Steel'))))continue;
+          if(m.lock&&entryOnly(m.lock)&&!m.fresh){
+            const incoming=bestReserve(side,active);
+            if(incoming)return {mon:m,incoming,reason:'Choice lock on an entry-only move'};
+          }
+          if(m.decoy||p.tools.includes('partingshot')||p.tools.includes('wideguard'))continue;
           const risks=[];
           let immediate=false;
           for(const foe of foes){
@@ -389,14 +404,20 @@ function createMatchups(E,reference,actionModel){
           if(immediate||!risks.length)continue;
           risks.sort((x,y)=>y.risk-x.risk);
           const danger=risks[0].risk;
-          if(danger<Math.max(.35,m.hp*.8))continue;
+          // A substitution must still have a safe landing and cannot forfeit a certain KO.
+          const chance=coach?coach.probability(intelligence.switch,
+            {name:p.name,hp:m.hp,bench:true,last:m.last,fresh:m.fresh,
+              previous:m.lastGuard?1:m.last&&!m.p.moves.some(x=>x.id===m.last)?2:-1},
+            foes.map(x=>({name:x.p.name,hp:x.hp})),turn):0;
+          const adjustment=coach?Math.max(-.06,Math.min(.15,.85*(chance-.09))):0;
+          if(danger<Math.max(.35,m.hp*(.8-adjustment)))continue;
           for(const incoming of bench){
             const hits=risks.map(({foe,attack})=>pressure(1-side,foe,incoming,attack,field.length>1)*attack.accuracy);
             const cost=hits[0]+.45*(hits[1]||0);
             if(cost>=incoming.hp*.58)continue;
             const pivot=incoming.p.trait==='intimidate'&&risks[0].attack.physical?.08:0;
             const gain=Math.min(m.hp,danger)-cost+pivot-.08*Math.max(m.atk,m.spa,0)
-              +.23*response(side,incoming,foes);
+              +.23*response(side,incoming,foes)+adjustment;
             if(gain>.34&&(!choice||gain>choice.gain))
               choice={mon:m,incoming,gain,reason:risks[0].attack.label+' · '+Math.round(100*danger)+'% → '+Math.round(100*hits[0])+'%'};
           }

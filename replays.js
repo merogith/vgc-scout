@@ -48,7 +48,9 @@ function createReplays(reference){
         continue;
       }
       if(['switch','drag','replace'].includes(kind)){
-        const name=b.split(',')[0].trim().slice(0,48);
+        const form=b.split(',')[0].trim().slice(0,48);
+        const base=form.replace(/-Mega(?:-[XYZ])?$/i,'');
+        const name=game.seen[side].includes(base)?base:form;
         if(!name)continue;
         if(!game.seen[side].includes(name))game.seen[side].push(name);
         if(turn){

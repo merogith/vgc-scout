@@ -164,9 +164,12 @@ def report(data, dest):
     from model55 import portable
     from model6 import portable6
     from model65 import portable65
+    from model7 import train as train7
     policy=portable65(data,ROOT)
     # Decision rows stay out of the web page. Only the aggregate model is embedded.
+    intel7=train7(data,use_export=True)
     data={k:v for k,v in data.items() if k!="replay65"}
+    data["intel7"]=intel7
     data["policy65"]=policy
     data = dict(data, context6=portable6(data,ROOT / "snapshot" / "models6.json"),
                 example6=json.loads((ROOT / "snapshot" / "example6.json").read_bytes()))
@@ -176,7 +179,7 @@ def report(data, dest):
                         ("STUDIO", "studio.js"), ("CHART", "charts.js"), ("DESIGN", "studio.css"),
                         ("VENDOR","calc-vendor.js"), ("DAMAGE","damage.js"), ("FORECAST","forecast.js"),
                         ("COUNTERS","counter55.js"), ("REPLAYS","replays.js"),
-                        ("POLICY","policy65.js"),
+                        ("POLICY","policy65.js"), ("INTEL7","intel7.js"),
                         ("REPLAYHTML","replay.html"), ("REPLAYCSS","replay.css"), ("REPLAYUI","replay-ui.js"), ("MOVEINFO","moveinfo65.json"),
                         ("MATCH", "matchups.js"), ("LABJS", "lab.js"), ("REFERENCE", "reference.json"),
                         ("LABHTML", "lab.html"), ("LABCSS", "lab.css"), ("CALCULATOR","calculator.js"),

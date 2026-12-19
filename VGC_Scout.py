@@ -17,6 +17,7 @@ from lakehouse_rows import SCHEMA, event_rows
 from model55 import train
 from model6 import train_release
 from model65 import train65
+from model7 import train as train7, encode as encode7, source as source7, validation as validation7
 from replay_feed import history as replay_history
 import gzip
 import base64
@@ -262,6 +263,36 @@ if dbutils.widgets.get("save_delta") == "yes":
         raise ValueError("Phase 6.5 Delta verification failed")
     result["replay65"]=dict(games=len(games65),decisions=decisions,targets=learned["policy"]["targets"],
         digest=version65,payload=base64.b64encode(gzip.compress(packed.encode())).decode("ascii"))
+    battle=train7(snapshot)
+    body=encode7(battle)
+    version7=sha256(body).hexdigest()
+    if battle["lead"]["sides"]!=2*battle["games"] or not 0<battle["four"]["sides"]<=battle["lead"]["sides"]:
+        raise ValueError("Phase 7 preview coverage mismatch")
+    spark.createDataFrame([(version7,battle["digest"],battle["through"],battle["games"],
+                            battle["four"]["sides"],battle["switch"]["decisions"],body.decode())],
+        schema="digest STRING, sample_hash STRING, trained_through STRING, games BIGINT, fours BIGINT, decisions BIGINT, payload STRING"
+    ).createOrReplaceTempView("scout_battle")
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS vgc_scout.battle_models_v1 USING DELTA
+        AS SELECT *, current_timestamp() AS recorded_at FROM scout_battle WHERE false
+    """)
+    spark.sql("""
+        MERGE INTO vgc_scout.battle_models_v1 AS t USING scout_battle AS s ON t.digest=s.digest
+        WHEN NOT MATCHED THEN INSERT
+        (digest,sample_hash,trained_through,games,fours,decisions,payload,recorded_at)
+        VALUES (s.digest,s.sample_hash,s.trained_through,s.games,s.fours,s.decisions,s.payload,current_timestamp())
+    """)
+    if spark.sql("""SELECT count(*) AS n FROM scout_battle s JOIN vgc_scout.battle_models_v1 t
+                    ON s.digest=t.digest AND s.payload=t.payload AND s.games=t.games
+                    AND s.fours=t.fours AND s.decisions=t.decisions""").first()["n"]!=1:
+        raise ValueError("Phase 7 Delta verification failed")
+    # Keep evaluation fixed to the release cohort even as daily training grows.
+    sample7,calibration7,_=source7({})
+    trial7=validation7(sample7,calibration7)
+    result["intel7"]=dict(games=battle["games"],decisions=battle["switch"]["decisions"],
+        evaluation_digest=sha256(encode7(trial7["model"])).hexdigest(),
+        earlier=trial7["model"]["games"],heldout=len(trial7["games"]),excluded=trial7["excluded"],
+        fours=battle["four"]["sides"],digest=version7,payload=base64.b64encode(gzip.compress(body)).decode("ascii"))
     billing=measure(spark)
     elapsed=round(time.monotonic()-started_at,2)
     measured=[(result["checked_at"], result["events"], result["teams"], result["decided_sets"],

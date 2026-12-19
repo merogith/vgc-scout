@@ -85,9 +85,20 @@
     check(sideInfo('our').ordered[2]===orderOriginal[3],'reserve control');
     $('ourBack').click();
     check(document.documentElement.scrollWidth<=innerWidth+1,'matchup overflow');
+    check(data.intel7.games>=10000&&$('preview7').textContent.includes('Bring four'),'replay preview model');
+    check($('preview7').textContent.includes(data.intel7.origin),'preview model source');
+    const pick=$('preview7').querySelector('button[aria-pressed=false]');
+    if(pick){
+      const plan=pick.dataset.plan;
+      pick.click();
+      check($('theirFour').value+','+$('theirLead').value===plan,'load preview prediction');
+      check($('preview7').querySelector('button[aria-pressed=true]'),'active preview option');
+      check(document.documentElement.scrollWidth<=innerWidth+1,'prediction overflow');
+    }
     $('simulate').click();
     await until(()=>!$('simulate').disabled,'simulation finished');
     check($('trials').textContent.includes('100 trials'),'trial results');
+    check($('calibrated7')||$('trials').textContent.includes('Calibration'),'calibrated or limited estimate');
     check(idleWorker instanceof Worker,'simulation ran on the browser main thread');
     check($('trials').textContent.includes('switches'),'tactical switches');
     $('autoSwitch').click();

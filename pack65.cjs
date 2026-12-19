@@ -12,7 +12,8 @@ function extract(x){
   const rows=P.examples(game);
   if(rows.length<4||rows.length>600)return null;
   const id=digest(x.id).slice(0,24),sig=digest(JSON.stringify(rows)).slice(0,32);
-  return {id,sig,time:x.time||x.uploadtime,rows};
+  const intel7=require('./pack7.cjs')(x);
+  return {id,sig,time:x.time||x.uploadtime,rows,...(intel7?{intel7}:{})};
 }
 if(require.main===module){
   if(process.argv[2]){

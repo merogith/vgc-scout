@@ -1,0 +1,30 @@
+# Pokémon Team Builder roadmap
+
+19 December 2026 · Decisions, evidence and release order
+
+## Phase 7 · Battle intelligence and accuracy
+
+The goal is to help a player choose the opening, anticipate a switch and distinguish simulated scenarios from reliable evidence about who wins. Start with the evaluation. A more confident prediction can still be a worse one.
+
+| Order | Work | Implementation and acceptance check |
+| --- | --- | --- |
+| 1 | Freeze the comparison | Record the previous public commit, event IDs, seeds and data cutoff before tuning. Keep the two December audit events as regressions. Reserve later tournaments for a final check. Record the previous simulator’s 50.62%, revised 49.01% and roster forecast’s 55.20% on 404 sets as separate historical results. |
+| 2 | Expand real data | Use the [Showdown API](https://github.com/smogon/pokemon-showdown-client/blob/master/WEB-API.md) and [Limitless](https://docs.limitlesstcg.com/developer.html). Collect public M-D doubles and BO3 games with bounded requests, backoff and resumable checkpoints. Remove chat, identifiers and private games. Deduplicate IDs and gameplay before counting. Exclude synthetic examples. Validate the preview, winner, lead, switch and reserve labels separately. |
+| 3 | Test without future information | Fit on earlier games only. Hold out later dates, isolate repeated series where feasible and report leakage risks. Predict both sides from the same pre-turn information. Score lead pairs, known fours, switches and winners separately. Four picks require four observed species. Never infer the fourth from nonappearance. |
+| 4 | Improve decisions | Learn opening and selection tendencies from public previews with smoothing for rare species. Score compatible fours and pairs alongside coverage, pressure and reserve safety. Estimate voluntary switches separately from pivots and forced replacements. Consider choice locks, traps, entry risk, speed and the next reply. Keep legal deterministic fallbacks and show evidence strength. |
+| 5 | Calibrate and train | Fit at least 10,000 distinct real battles in Databricks. Track data fingerprints, counts, feature versions and model provenance. Compare the raw battle engine with an independently calibrated estimate. Preserve raw counts. Measure agreement, ties, Brier error, coverage and confidence against the same opponents. Do not select weights using final tournament results. Keep weak candidates experimental. |
+| 6 | Check transfer | Test on new Limitless events absent from the baseline. Apply regulation and team validation consistently. Report exclusions, event dates and sample sizes. Pair comparisons at fixed seeds and count tied forecasts as half. If no qualifying newer results exist, label the limitation. |
+| 7 | Release and monitor | Add regression tests before fixes. Run unit, integration, mobile, desktop and performance checks, then the daily workflow before and after refresh. Verify real Databricks output, public HTML, offline copy, source archive and private mirror. Retain the previous release for rollback. Monitor job failures, stale inputs, billing, model mismatch and browser errors. |
+
+## Following releases, in priority order
+
+1. **Evaluation and data quality.** Group whole series and player-disjoint splits where privacy permits. Add rolling forward tests, calibration charts, reliability intervals by event, minority-class precision and recall, separate ladder and tournament reports and coverage alerts. Reassess labels for redirection, Illusion, missed reveals and censored games. Track speed and accuracy by model version. Limitless registrations alone cannot validate in-game choices.
+2. **Practice and coaching.** Save a team’s exact test conditions, opponents, snapshot, switching policy, seed, spreads and results. Compare versions on identical opponents and fresh opponents. Add a private match journal, pivotal-turn explanations, alternative lines, risk versus reward, BO3 adaptation, replay collections and player-defined opponent styles. Offer manual position practice and interactive decision drills.
+3. **Battle fidelity.** Extend the rules reference with versioned mechanics tests, item consumption, multi-hit targeting, redirection, screens, terrain, weather, residuals, speed ties, status effects, forced actions and endgame rules. Stress-test unfamiliar teams, mirrored rosters and rare strategies. Evaluate lookahead and inferred hidden sets against simpler baselines before shipping.
+4. **Meta and building.** Add separate ladder usage, open-sheet move/item/ability frequencies, estimated spreads clearly separated from known ones, recurring cores, searchable matchup history, archetype guides, a learnset browser and richer speed and damage benchmarks. Support regulation changes with independent date windows. Add weather and theme prompts, multiple locked sets, role-aware replacements, multi-threat SP optimization, import/export validation and transparent reasons for each recommendation.
+5. **Operations and UX.** Automate signed or digest-checked Databricks artifact promotion with quality gates and rollback. Cap storage and compute. Test quotas, service outages, duplicate pages, daily drift, slow devices and blocked storage. Track median and p95 browser timing. Add keyboard and screen-reader testing, responsive layouts, portable backups and optional private cross-device sync with deletion controls.
+6. **Optional integrations.** Consider shareable redacted reports, multilingual coaching, account-based language assistance and event-compliant post-match integrations. Keep secrets server-side. Require explicit permission before uploading a personal team or replay. Screen capture, monetized services and public team profiles need separate product and privacy decisions.
+
+## Release rule
+
+Preserve a playable last-known-good build when data, testing or training fails. A release report must distinguish observed human choices, estimated tactics, historical forecasts and raw simulated outcomes, and include regressions. A small or incomplete sample is a reason to show uncertainty.

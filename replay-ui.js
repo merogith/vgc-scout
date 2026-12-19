@@ -22,16 +22,45 @@ function forecastRows(turn,slot,set){
   return '<div class="moveCall"><div class="predLine predHead"><span>Move if staying in</span><span></span><span>Target given move</span></div>'+
     line(choices[0])+(choices.length>1?'<details><summary>Other likely moves</summary>'+choices.slice(1).map(line).join('')+'</details>':'')+'</div>';
 }
+function actionChances(turn,slot){
+  const mon=turn.start[slot];
+  const foes=Object.entries(turn.start).filter(([k])=>k[1]!==slot[1]).map(([,v])=>v);
+  const base=Replay.predict(decisionModel.actions,mon,turn.n);
+  return intel.actions(base,intel.probability(data.intel7.switch,mon,foes,turn.n));
+}
 function actionRow(turn,slot,set){
   const mon=turn.start[slot],model=decisionModel.actions;
   const count=model.groups['mon:'+E.key(mon.name)]?.reduce((a,b)=>a+b,0)||0;
-  const p=Replay.predict(model,mon,turn.n);
+  const p=actionChances(turn,slot);
   const title=count?count.toLocaleString('en-US')+' recorded actions':'General estimate';
   const ranges=p.map((v,i)=>'<i class="chance c'+i+'" style="width:'+(v*100)+'%"></i>').join('');
   const key=p.map((v,i)=>'<span class="chance c'+i+'"><i></i>'+Replay.labels[i]+' <b>'+replayPct(v)+'</b></span>').join('');
   return '<div class="actionRow"><div class="row"><b>'+esc(mon.name)+'</b><small>'+title+'</small></div>'+
     '<div class="actionTrack" aria-hidden="true">'+ranges+'</div><div class="oddsKey">'+key+'</div>'+
     forecastRows(turn,slot,set)+'</div>';
+}
+function likelyOpening(own,other){
+  const model=data.intel7;
+  const rivals=other.team.map(m=>m.name),ours=own.team.map(m=>m.name);
+  const lead=intel.rank(model.lead,rivals,ours,2);
+  const four=intel.rank(model.four,rivals,ours,4);
+  const line=(label,rows,table)=>{
+    const count=rivals.filter(n=>table.species[intel.id(n)]?.[0]>=16).length;
+    const options=rows.slice(0,3).map((row,idx)=>{
+      if(!row.support)return '';
+      const [a,b]=intel.selectPlan(other.plans,lead,four,row);
+      const active=a===Number($('theirFour').value)&&b===Number($('theirLead').value);
+      const names=row.slots.map(i=>esc(rivals[i])).join(' + ');
+      return '<button type="button" class="pick7" data-plan="'+a+','+b+'" aria-pressed="'+active+'">'+
+        '<span>'+(idx+1)+'</span><b>'+names+'</b><span>'+(active?'In use':'Use')+'</span></button>';
+    }).join('');
+    return '<h4>'+label+'</h4>'+(options||'<p>Insufficient history</p>')+
+      '<small>'+count+'/6 species seen at least 16 times · '+table.sides.toLocaleString('en-US')+' team previews</small>';
+  };
+  return '<div id="preview7"><div class="row"><h3>Likely opponent picks</h3><small>'+
+    esc(model.origin)+' · '+model.games.toLocaleString('en-US')+' M-D battles · through '+esc(model.through)+'</small></div>'+
+    '<div class="studyGrid"><div>'+line('Lead pair',lead,model.lead)+'</div><div>'+line('Bring four',four,model.four)+'</div></div>'+
+    '<p>Select a prediction to load it with the highest-ranked compatible picks. The rankings use both rosters. Only fully revealed fours count toward bring-four estimates. The default plan also considers damage and safe switches.</p></div>';
 }
 function studyOpening(own,other){
   const turn={n:1,start:{}};
@@ -40,9 +69,18 @@ function studyOpening(own,other){
       turn.start[side+(j?'b':'a')]={name:team.team[i].name,hp:1,fresh:true,previous:-1,bench:true};
     });
   }
-  $('openingOdds').innerHTML='<div class="row"><h3>Opponent’s first turn</h3><a href="#replays">Review replays</a></div>'+
+  $('openingOdds').innerHTML=likelyOpening(own,other)+'<div class="row"><h3>Opponent’s first turn</h3><a href="#replays">Review replays</a></div>'+
     '<div class="studyGrid">'+other.ordered.slice(0,2).map((i,j)=>actionRow(turn,j?'p2b':'p2a',lab.theirs[i][4])).join('')+'</div>'+
-    '<p>Based on '+decisionModel.actions.games.toLocaleString('en-US')+' public M-D training replays. Move estimates use the selected sets and both lead pairs. The four action categories reflect general tendencies.</p>';
+    '<p>For the selected leads. Move and target estimates use '+decisionModel.actions.games.toLocaleString('en-US')+' public M-D replays. Direct switches use '+data.intel7.switch.decisions.toLocaleString('en-US')+' decisions with a reserve.</p>';
+  const buttons=$('preview7').querySelectorAll('button[data-plan]');
+  buttons.forEach((button,index)=>{
+    button.onclick=()=>{
+      const [a,b]=button.dataset.plan.split(',');
+      $('theirFour').value=a;updateLeads('their');$('theirLead').value=b;
+      previewPlan();
+      $('preview7').querySelectorAll('button[data-plan]')[index]?.focus({preventScroll:true});
+    };
+  });
 }
 function renderReview(){
   const {game,step,revealed}=review;
@@ -71,7 +109,7 @@ function renderReview(){
   $('turnEvents').replaceChildren();
   if(revealed){
     const events=t.actions.map(a=>{
-      const mon=t.start[a.id],p=Replay.predict(decisionModel.actions,mon,t.n);
+      const mon=t.start[a.id],p=actionChances(t,a.id);
       const guess=turnForecast(t,a.id)[0];
       const check=selected(a.id)&&a.type!==3&&guess?'<small>Predicted '+esc(guess.move)+' → '+esc(guess.label)+'</small>':'';
       const target=Policy.mode(E.key(a.move));
@@ -112,7 +150,7 @@ function loadRecord(log,source,id){
   $('replaySample').textContent=sourceLabel+' · '+m.games.toLocaleString('en-US')+' replays · through '+policyData.through+
     (feed.state==='deferred'?' · Last collection deferred':'');
   $('replayMethod').textContent='The model uses '+m.games.toLocaleString('en-US')+' public M-D replays from '+policyData.fromDay+' through '+policyData.through+
-    '. Category estimates use species, opening turn, HP, reserves and the previous action. Pivots count as moves. Switch means a direct substitution. '+
+    '. Switch rates use '+data.intel7.games.toLocaleString('en-US')+' public M-D battles, including HP, reserves, opposing types and previous actions. Pivots count as moves. Switch means a direct substitution. '+
     'Move rankings use observed moves and the starting board, assuming a move is made. Target percentages are conditional on that move. A single target is a slot and can change occupant. Automatic spread and self targets follow the move. '+
     'Hidden sets, speed, redirection and player intent can change the result. Unrecognized actions are excluded. Public replays can also appear in training. Local imports stay in this tab.';
   goTurn(0);

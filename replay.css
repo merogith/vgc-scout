@@ -73,3 +73,13 @@ nav{flex-wrap:wrap}
 #openingOdds .actionRow+.actionRow{margin:0}
 @media(max-width:860px){.studyGrid{grid-template-columns:minmax(0,1fr);gap:20px}}
 @media(max-width:640px){.logInput{flex-wrap:wrap}#replayInput{flex-basis:100%;height:65px}.oddsKey{display:grid;grid-template-columns:1fr 1fr}.turnScrub{gap:4px;margin:14px 0}#turnBoard>div{gap:9px;padding:10px}#turnReview label{font-size:14px}}
+
+#preview7{padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:18px}
+#preview7 h4{margin:8px 0}
+#preview7 .studyGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#preview7 .pick7{display:grid;grid-template-columns:auto minmax(0,1fr) 42px;align-items:center;width:100%;text-align:left;gap:8px;background:transparent;color:inherit;padding:10px;border:1px solid var(--line);margin-bottom:6px;line-height:1.45}
+#preview7 .pick7 span{font-size:12px;color:var(--muted)}
+#preview7 .pick7 span:last-child{text-align:right;font-weight:650;color:#00786b}
+#preview7 .pick7 b{font-weight:550;overflow-wrap:anywhere}
+#preview7 .pick7:hover,#preview7 .pick7[aria-pressed=true]{border-color:#00786b;background:#e4f7f4;color:#123735}
+@media(max-width:860px){#preview7 .studyGrid{grid-template-columns:minmax(0,1fr);gap:10px}}

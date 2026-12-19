@@ -1,6 +1,7 @@
 const reference6=__SCOUT_REFERENCE__;
 const Replay=createReplays(reference6);
-const M=createMatchups(E,reference6,data.policy65.policy.actions);
+const intel=createIntel7(E);
+const M=createMatchups(E,reference6,data.policy65.policy.actions,data.intel7);
 const lab={mine:null,theirs:null,report:null,presets:[],signature:'',editing:'',epoch:0,round:0};
 const rosterKey=sets=>sets.map(m=>m[0]).sort().join('|');
 function showSets(id,sets){
@@ -214,7 +215,7 @@ function startTask(job,progress){
     };
     try{
       worker=idleWorker;idleWorker=null;
-      const init=worker?{}:{reference:reference6,actions:decisionModel.actions};
+      const init=worker?{}:{reference:reference6,actions:decisionModel.actions,intelligence:data.intel7};
       if(!worker){
         const code=$('data').previousElementSibling.textContent;
         const src=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
@@ -295,6 +296,7 @@ async function runLabTask(type){
       box.innerHTML='<div class="scoreline"><strong>You · '+r.wins+' wins ('+pct(r.wins)+')</strong><span>'+r.draws+' draws</span><strong>Opponent · '+r.losses+' wins ('+pct(r.losses)+')</strong></div>'+
         '<div class="outcomes"><span style="width:'+pct(r.wins)+'"></span><span style="width:'+pct(r.draws)+'"></span><span style="width:'+pct(r.losses)+'"></span></div>'+
         '<small>'+count+' trials · '+(r.turns/count).toFixed(1)+' turns on average · '+r.switches+' tactical switches in total · seed '+r.seed+'</small>'+
+        calibratedLine(r,count)+
         '<details><summary>First simulation · turn log</summary><ol>'+r.trace.map(t=>'<li>Turn '+t.turn+' · '+t.remaining.join(' vs ')+' left'+t.notes.map(n=>'<small>'+esc(n)+'</small>').join('')+'</li>').join('')+'</ol></details>';
       return;
     }

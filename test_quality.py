@@ -1,4 +1,5 @@
 """Daily deployment checks. The workflow runs discovery before and after collection."""
+import gzip
 import os
 import json
 from pathlib import Path
@@ -24,6 +25,8 @@ class BrowserCheck(BaseHTTPRequestHandler):
         if self.path != self.server.path:
             return self.send_error(404)
         self.send_response(200)
+        self.send_header("Content-Encoding","gzip")
+        self.send_header("Content-Length", str(len(self.server.page)))
         self.send_header("Content-Type","text/html; charset=utf-8")
         self.end_headers()
         self.wfile.write(self.server.page)
@@ -110,11 +113,19 @@ class Quality(unittest.TestCase):
                 ".then(()=>fetch(location.pathname,{method:'POST',body:document.documentElement.dataset.qa==='pass'?'pass':document.body.textContent.slice(0,2000)}))</script></body>")
             with HTTPServer(("127.0.0.1",0),BrowserCheck) as server:
                 server.timeout=.5
-                server.page=html.encode()
+                # Serve the complete self-contained page with the same encoding at both widths.
+                server.page=gzip.compress(html.encode(),compresslevel=1)
                 for width in (320,1280):
                     server.result=None
                     server.path="/"+secrets.token_hex(16)
                     url=f"http://127.0.0.1:{server.server_port}{server.path}"
+                    if os.name=="nt":
+                        # Exercise the offline release directly in Edge. Only the test
+                        # result goes to the one-use loopback URL for this viewport.
+                        offline=html.replace("fetch(location.pathname,{method:",
+                            "fetch('"+url+"',{mode:'no-cors',method:")
+                        page.write_text(offline,encoding="utf-8")
+                        url=page.as_uri()
                     with subprocess.Popen([binary,"--headless=new","--disable-gpu","--no-first-run",
                             "--disable-background-networking","--disable-extensions","--disable-dev-shm-usage",
                             "--user-data-dir="+str(base/("profile"+str(width))),"--window-size="+str(width)+",920",

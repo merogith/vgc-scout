@@ -180,6 +180,7 @@ def report(data, dest):
                         ("VENDOR","calc-vendor.js"), ("DAMAGE","damage.js"), ("FORECAST","forecast.js"),
                         ("COUNTERS","counter55.js"), ("REPLAYS","replays.js"),
                         ("POLICY","policy65.js"), ("INTEL7","intel7.js"),
+                        ("COACH8","coach8.js"), ("COACHUI8","coach-ui8.js"),
                         ("REPLAYHTML","replay.html"), ("REPLAYCSS","replay.css"), ("REPLAYUI","replay-ui.js"), ("MOVEINFO","moveinfo65.json"),
                         ("MATCH", "matchups.js"), ("LABJS", "lab.js"), ("REFERENCE", "reference.json"),
                         ("LABHTML", "lab.html"), ("LABCSS", "lab.css"), ("CALCULATOR","calculator.js"),

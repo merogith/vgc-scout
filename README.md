@@ -4,6 +4,23 @@
 
 Compare Pokémon Champions VGC tournament rosters and build a six-Pokémon practice team. The page trains a small statistical model in your browser. It works offline after download, without a sign-in or API key. See [the original tool comparison and build plan](RESEARCH.md).
 
+## Phase 8 · Battle coaching
+
+Open [Replays](https://merogith.github.io/vgc-scout/#replays) and load an example or paste a public Showdown URL, log or replay JSON. Choose the opponent’s side. The turn coach works on the opposite side.
+
+1. Pick a turn. Compare the suggested play and an alternative by selecting each one. The coach favors a different target or type of action when available. Choose a Protect scenario to remove hits on that slot and rerank the options.
+2. Select **Use my builder sets** to restrict matching members to their moves and use entered spreads. Unknown sets use prior reveals and suggestions inferred from public replays. Inferred moves are labeled. The coach may abstain on a slot or the whole turn. Suggested reserves must have already appeared in this game.
+3. **Reveal actions** compares your choice with the log. Open the full review to jump to a knockout, guard, failed action or immunity. A flag is a prompt to revisit the decision. For a recorded knockout, the team notes can identify a revealed teammate that resists the move’s usual type.
+4. For a best-of-three, start with **Analyze replay**. Paste the next game and select **Add next game**. Add games in chronological order and check the opponent selector in each game. Choose **Clear set** to return to the example. Opening a file or analyzing a replay replaces the set. Logs and annotations live only in this tab.
+
+The coach uses the Databricks-backed move, target and direct switch models with the existing damage calculator. It scores paired actions using expected damage, knockout pressure, support, risk of a guard or switch and overlapping targets. Bars show estimated HP after hits if targets stay. They do not model turn order, critical hits, hidden stats, every ability, item, status, redirection or the complete turn. The first suggestion is a practice hypothesis. A higher score does not establish an optimal move. Public example games can occur in model training.
+
+Only games before the selected game inform the set adjustment. For a previously observed species, an eligible move gets an 18% weight bonus per prior use, capped at two uses. On the opening turn it gets an additional 32% per prior opening use, capped at two. The forecast normalizes the remaining choices. Players and set membership are supplied by the user. Reversing the game selector excludes later evidence.
+
+The Matchups results include an optional simulation-only adjustment for overconfidence. A symmetric correction toward 50% was fitted on 135 sets from two 16 December events and evaluated separately on 249 sets from a third event on 18 December. The raw simulator score and the existing roster forecast remain available. This is a retrospective benchmark with one evaluation event.
+
+Run `node --test test_8.cjs` for focused checks or `python -m unittest -v` for the full suite, including both browser widths. Phase 8 uses the existing training exports and keeps personal logs out of the training pipeline.
+
 ## Phase 7.5 · Move and target training
 
 Open [Replay analysis](https://merogith.github.io/vgc-scout/#replays) to see the training window. The move model ranks actions assuming the Pokémon stays in. The target model ranks opposing slots conditional on the specified move. It learns how often players target particular opponents after allowing for HP, typing, guarding and the attacker’s move. A correctly predicted target with a known move is an easier task than getting both right. Forced and spread targets do not count as two-foe choices.

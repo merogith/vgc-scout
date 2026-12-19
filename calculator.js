@@ -24,7 +24,9 @@ function calibratedLine(result,count){
   const p=intel.calibrated(blend,raw,model.predict(lab.mine,lab.theirs));
   return '<p id="calibrated7"><b>Experimental estimate · '+(100*p).toFixed(1)+'% for you</b><br>'+
     'Fitted on '+blend.n+' earlier sets. '+Math.round(blend.prior*100)+'% roster forecast and '+
-    Math.round(blend.sim*100)+'% simulated score, counting draws as half. The counts above are practice results.</p>';
+    Math.round(blend.sim*100)+'% simulated score, counting draws as half. The counts above are practice results.</p>'+
+    '<details><summary>Simulation alone, adjusted for overconfidence</summary><p>'+ (100*raw).toFixed(1)+'% raw practice score becomes <b>'+
+    (100*intel.practice8(raw,date)).toFixed(1)+'%</b> with a correction fitted on 135 sets from two events. Tested on one further event. This experimental estimate excludes the roster forecast.</p></details>';
 }
 function showForecast(){
   const date=lab.rivalDate?.slice(0,10);

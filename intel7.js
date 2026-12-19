@@ -42,6 +42,11 @@ function createIntel7(E){
     return base.slice(0,3).map(v=>(1-p)*(total?v/total:1/3)).concat(p);
   }
   const calibrated=(blend,raw,prior)=>.5+blend.sim*(raw-.5)+blend.prior*(prior-.5);
+  // Phase 8 benchmark. One symmetric slope, fitted only on the 135 Dec 16 sets.
+  function practice8(raw,date){
+    if(!Number.isFinite(raw)||raw<0||raw>1||date&&date.slice(0,10)<='2026-12-16')return null;
+    return .5+.16333279561219557*(raw-.5);
+  }
   const logit=p=>Math.log(p/(1-p));
   function rank(table,team,opponent,size){
     const ids=team.map(id),foes=opponent.map(id).sort();
@@ -121,6 +126,6 @@ function createIntel7(E){
     // Both foes can attack. Reserve matchups can reverse their order of danger.
     return hits.length===1?hits[0]:Math.max(...hits)+.45*Math.min(...hits);
   }
-  return {id,mask,probability,fromMask,actions,calibrated,rank,advise,selectPlan,tendencies,moveWeight,landing};
+  return {id,mask,probability,fromMask,actions,calibrated,practice8,rank,advise,selectPlan,tendencies,moveWeight,landing};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createIntel7;

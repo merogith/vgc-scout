@@ -1,11 +1,12 @@
 'use strict';
-const review={game:null,step:0,revealed:false,source:'',request:0};
+const review={game:null,step:0,revealed:false,source:'',request:0,series:[],index:0,line:0,guard:''};
 const replayPct=v=>v>0&&v<.005?'&lt;1%':v<1&&v>.995?'&gt;99%':Math.round(v*100)+'%';
 const Policy=createPolicy65(E,reference6,__SCOUT_MOVEINFO__);
 const policyData=data.policy65, decisionModel=policyData.policy;
 function turnForecast(turn,slot,set){
   const c=Policy.context(turn,slot);
-  const choices=Policy.predict(decisionModel,c,set).moves.filter(m=>m.id!=='switch');
+  const prior=review.game?.turns[review.step]===turn&&slot.startsWith($('focusReplay').value)?review.history:null;
+  const choices=Coach8.adjust(Policy.predict(decisionModel,c,set).moves,c.mon,c.opening,prior).filter(m=>m.id!=='switch');
   const mass=choices.reduce((s,m)=>s+m.value,0);
   const other=slot[1]==='1'?'p2':'p1';
   return choices.slice(0,3).map(m=>{
@@ -85,6 +86,8 @@ function studyOpening(own,other){
 function renderReview(){
   const {game,step,revealed}=review;
   const t=game.turns[step],focus=$('focusReplay').value;
+  const before=review.series.slice(0,review.index);
+  review.history=Coach8.profile(before.map(x=>x.game),before.map(x=>x.focus));
   $('turnTitle').textContent='Turn '+t.n+' of '+game.turns.length;
   $('prevTurn').disabled=step===0;
   $('nextTurn').disabled=step===game.turns.length-1;
@@ -103,6 +106,7 @@ function renderReview(){
       '</b><span>'+(x?hp+'%':'')+'</span></div><div class="hpTrack"><i style="width:'+hp+'%"></i></div></div>';
   }).join('')+'</div>').join('');
   $('actionOdds').innerHTML=slots.filter(selected).map(k=>actionRow(t,k)).join('');
+  coachRender8(t,focus);
   $('showActions').setAttribute('aria-expanded',String(revealed));
   $('showActions').textContent=revealed?'Hide actions':'Reveal actions';
   $('turnEvents').hidden=!revealed;
@@ -123,10 +127,22 @@ function renderReview(){
 }
 function goTurn(n){
   if(!review.game?.turns[n])return;
-  review.step=n;review.revealed=false;$('fullRecord').open=false;renderReview();
+  review.step=n;review.revealed=false;review.line=0;review.guard='';$('fullRecord').open=false;renderReview();
 }
-function loadRecord(log,source,id){
+function loadRecord(log,source,id,append=false){
   const game=Replay.parse(log);
+  if(append)Coach8.append(review.series.map(x=>x.game),game);
+  const focus=$('focusReplay').value;
+  if(!append){review.series=[];$('builder8').checked=false;}
+  review.series.push({game,source,id,focus});
+  $('replayInput').value='';
+  showGame8(review.series.length-1);
+}
+function showGame8(index){
+  if(!review.series[index])return;
+  review.index=index;
+  const {game,source,id,focus}=review.series[index];
+  $('focusReplay').value=focus;
   review.game=game;
   $('replayStatus').textContent='';
   $('replaySource').textContent=game.tier+' · '+source;
@@ -163,17 +179,21 @@ function defaultRecord(){
 $('sampleReplay').onclick=defaultRecord;
 $('prevTurn').onclick=()=>goTurn(review.step-1);
 $('nextTurn').onclick=()=>goTurn(review.step+1);
-$('focusReplay').onchange=renderReview;
+$('focusReplay').onchange=()=>{
+  review.series[review.index].focus=$('focusReplay').value;
+  goTurn(review.step);
+};
 $('showActions').onclick=()=>{review.revealed=!review.revealed;renderReview();};
 $('turnStrip').onclick=e=>{
   if(e.target.dataset.turn===undefined)return;
   goTurn(+e.target.dataset.turn);
   $('turnStrip').children[review.step].focus({preventScroll:true});
 };
-async function readRecord(file){
+async function readRecord(file,append=false){
   const req=++review.request;
   try{
     let log=$('replayInput').value.trim(),origin='Pasted log',id;
+    if(append&&!log)throw Error('Paste the next replay link, log or JSON above, then choose Add next game.');
     if(file){
       if(file.size>1000000)throw Error('Choose a file up to 1 MB.');
       log=await file.text();origin='Local file';
@@ -188,10 +208,11 @@ async function readRecord(file){
         log=json.log;origin='Public replay';
       }catch{throw Error('Could not load this public replay. Paste the battle log or open a saved file instead.');}
     }else if(/^https?:/i.test(log))throw Error('Use a public replay.pokemonshowdown.com link or paste the log.');
-    if(review.request===req)loadRecord(log,origin,id);
+    if(review.request===req)loadRecord(log,origin,id,append);
   }catch(error){if(review.request===req)$('replayStatus').textContent=error.message;}
 }
 $('readReplay').onclick=()=>readRecord();
+$('nextGame8').onclick=()=>readRecord(null,true);
 $('replayFile').onchange=()=>{
   const file=$('replayFile').files[0];
   if(file)readRecord(file);

@@ -1,19 +1,22 @@
 <section id="replayPane" hidden>
   <div class="row replayTop">
-    <div><h1>Replay analysis</h1><p>Read the position, predict the next play, then check the recorded turn.</p></div>
+    <div><h1>Replay analysis</h1><p>Compare two plans for your side, then reveal how the turn played out.</p></div>
     <button id="sampleReplay">Load example</button>
   </div>
   <div class="logInput">
     <textarea id="replayInput" aria-label="Public Showdown replay link or battle log" maxlength="1000000" rows="1" placeholder="Paste a public Showdown link, doubles log or replay JSON"></textarea>
     <button class="replayGo" id="readReplay">Analyze replay</button>
+    <button id="nextGame8" type="button">Add next game</button>
     <label class="fileButton">Open file<input type="file" id="replayFile" accept=".log,.txt,.json"></label>
   </div>
-  <small>Logs and files stay in this tab. Opening a public link contacts Pokémon Showdown.</small>
+  <small>Paste games in order for the same best-of-three. Analyze replay and Open file start a new set. Only public links contact Pokémon Showdown.</small>
   <p id="replayStatus" role="status"></p>
   <section class="panel" id="turnReview">
+    <div class="seriesHead8"><div id="series8" role="group" aria-label="Select game"></div><button id="clearSeries8" hidden>Clear set</button></div>
+    <div id="seriesRead"></div>
     <div class="row replayTop">
       <div><h2 id="turnTitle" aria-live="polite"></h2><p id="replaySource"></p></div>
-      <label>Study <select id="focusReplay"><option value="p2">Side 2</option><option value="p1">Side 1</option></select></label>
+      <label>Opponent <select id="focusReplay"><option value="p2">Side 2</option><option value="p1">Side 1</option></select></label>
     </div>
     <div class="turnScrub">
       <button id="prevTurn" aria-label="Previous turn">‹</button>
@@ -25,11 +28,29 @@
         <div class="forecastGuide"><b id="replaySample"></b><p>Check the switch estimate first. If they choose a move, the second percentage shows which opposing slot they’re likely to target.</p></div></div>
       <div><h3 id="focusTitle">Opponent tendencies</h3><div id="actionOdds"></div></div>
     </div>
+    <section class="coach8" aria-labelledby="coachTitle8">
+      <div class="row replayTop">
+        <h3 id="coachTitle8">Turn coach</h3>
+        <div class="coachOpts8">
+          <label><input id="builder8" type="checkbox"> Use my builder sets</label>
+          <label>Scenario <select id="guard8"></select></label>
+        </div>
+      </div>
+      <p id="coachRead"></p>
+      <div id="coachPlans" role="group" aria-label="Compare plans"></div>
+      <div id="coachImpact" aria-live="polite"></div>
+      <small id="coachBasis"></small>
+      <details><summary>How to read this advice</summary>
+        <p>Moves marked likely come from public replays and may be absent from your set. Matching builder sets limit the moves and supply stats. Otherwise the coach uses revealed moves and estimates neutral stats with 11 points per stat. Only previously seen reserves can be suggested.</p>
+        <p>Bars show estimated HP removed on a hit if targets stay, before move order, extra effects and redirection. Ranges use the damage calculator. Unknown abilities, items, boosts, conditions and hidden moves can change the outcome. A guard scenario assumes that slot blocks the hit. These are one-turn practice options.</p>
+      </details>
+    </section>
     <div id="turnReveal">
       <button id="showActions" aria-expanded="false" aria-controls="turnEvents" class="replayGo">Reveal actions</button>
       <div id="turnEvents" hidden></div>
+      <div id="coachFeedback" aria-live="polite"></div>
     </div>
-    <details id="fullRecord"><summary>Full battle summary and result</summary><div id="replaySummary"></div></details>
+    <details id="fullRecord"><summary>Review the full game, turning points and team suggestions</summary><div id="coachReport"></div><div id="replaySummary"></div></details>
     <details><summary>How the probabilities work</summary><p id="replayMethod"></p></details>
   </section>
 </section>

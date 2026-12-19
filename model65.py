@@ -76,7 +76,23 @@ def train_policy(games,full=False):
                 scores[i]+=sum((v-(j==y))**2 for j,v in enumerate(p))
             tested+=1
     actions.update(tested=tested,hits=hits,brier=[round(x/max(1,tested),8) for x in scores])
-    return dict(counts=counts,weights=w,actions=actions,targets=len(examples))
+    # Learn residual preference for a foe after accounting for HP, type and guard history.
+    # Contributions are paired, so reversing the two targets negates the logit.
+    residual=defaultdict(lambda:[0,0.,0.])
+    for game in games[:cut]:
+        for c,move,slot,_,x in game["rows"]:
+            if not x or c["left"]==c["right"]:
+                continue
+            p=predict(x,w)
+            for foe,direction in [(c["left"],1),(c["right"],-1)]:
+                for tag in [foe,move+":"+foe]:
+                    cell=residual[tag]
+                    cell[0]+=1
+                    cell[1]+=direction*((slot=="a")-p)
+                    cell[2]+=p*(1-p)
+    bias={tag:round(s/(v+20),7) for tag,(n,s,v) in residual.items() if n>=32}
+    return dict(counts=counts,weights=w,actions=actions,targets=len(examples),targetBias=bias,
+                targetGames=sum(any(row[4] for row in g["rows"]) for g in games[:cut]))
 
 
 def form(team,history):
@@ -130,21 +146,26 @@ def tournament_series(snapshot,cached=()):
 
 
 def fingerprint(games):
-    return sha256(json.dumps(games,separators=(",",":"),sort_keys=True,allow_nan=False).encode()).hexdigest()
+    h=sha256(b"[")
+    for i in range(0,len(games),256):
+        if i: h.update(b",")
+        h.update(json.dumps(games[i:i+256],separators=(",",":"),sort_keys=True,allow_nan=False).encode()[1:-1])
+    h.update(b"]")
+    return h.hexdigest()
 
 
 def train65(snapshot,games,published=None):
-    if len(games)<2000:
+    if len(games)<10000:
         raise ValueError("Missing replay history")
     model=published or {}
     digest=fingerprint(games)
-    valid=model.get("version")==1
+    valid=model.get("version")==2
     if valid and model.get("digest")==digest:
         policy=model["policy"]
     else:
         policy=train_policy(games,full=True)
     date=lambda g:datetime.fromtimestamp(g["time"],timezone.utc).date().isoformat()
-    return dict(version=1,digest=digest,policy=policy,fromDay=date(games[0]),through=date(games[-1]),
+    return dict(version=2,digest=digest,policy=policy,fromDay=date(games[0]),through=date(games[-1]),
                 models=tournament_series(snapshot,model.get("models",[]) if valid else []))
 
 

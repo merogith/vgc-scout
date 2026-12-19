@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timezone
 
 ROOT=Path(__file__).parent
-SEED=ROOT/"snapshot"/"replaySeed65.gz"
+SEED=ROOT/"snapshot"/"replaySeed75.gz"
 FORMATS=("gen9championsvgc2026regmd","gen9championsvgc2026regmdbo3")
 
 
@@ -46,10 +46,30 @@ def decode_games(value):
         raise ValueError("Damaged replay batch") from err
 
 
+def expand75(row):
+    identity,signature,stamp,packed=row
+    rows=[]
+    for mon,ally,left,right,bits,previous,last,seen,move,slot,y,x,hp,hpL,hpR in packed:
+        if not (type(bits) is int and 0<=bits<64 and y in range(4)
+                and len(x) in (0,8) and all(0<=v<=1 for v in (hp,hpL,hpR))):
+            raise ValueError("Invalid compact battle decision")
+        context=dict(mon=mon,ally=ally,left=left,right=right,
+                     opening=bool(bits&1),low=bool(bits&2),bench=bool(bits&4),
+                     fresh=bool(bits&8),guardL=bool(bits&16),guardR=bool(bits&32),
+                     previous=previous,last=last,seen=seen,hp=hp,hpL=hpL,hpR=hpR)
+        rows.append([context,move,slot,y,x])
+    return dict(id=identity,sig=signature,time=stamp,rows=rows)
+
+
 def history(snapshot):
-    base=json.loads(gzip.decompress(SEED.read_bytes()))
+    packed=json.loads(gzip.decompress(SEED.read_bytes()))
+    base=[expand75(row) for row in packed]
+    del packed
     batch=snapshot.get("replay65",{}).get("batch")
-    return merge(base,decode_games(batch) if batch else [],limit=12000)
+    games=merge(base,decode_games(batch) if batch else [],limit=22000)
+    if len(games)<10000 or sum(any(row[4] for row in g["rows"]) for g in games)<10000:
+        raise ValueError("Need 10,000 distinct games with two-foe target examples")
+    return games
 
 
 def ids(entries,fmt):

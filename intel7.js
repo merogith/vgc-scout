@@ -24,9 +24,17 @@ function createIntel7(E){
     if(!m.bench)return 0;
     return fromMask(model,id(m.name),mask(m,foes,n));
   }
+  const combinations=new WeakMap();
   function fromMask(model,who,bits){
     let z=model.bias+(model.offsets[who]||0);
     for(let i=0;i<model.weights.length;i++)if(bits&(1<<i))z+=model.weights[i];
+    if(model.interactions){
+      if(!combinations.has(model))combinations.set(model,Object.entries(model.interactions).map(([k,v])=>{
+        const [i,j]=k.split(',').map(Number);
+        return [(1<<i)|(1<<j),v];
+      }));
+      for(const [required,w] of combinations.get(model))if((bits&required)===required)z+=w;
+    }
     return 1/(1+Math.exp(-z));
   }
   function actions(base,p){
@@ -92,6 +100,27 @@ function createIntel7(E){
     const i=plans.findIndex(p=>same(p.four,four.slots));
     return [i,plans[i].pairs.findIndex(p=>same(p.lead,lead.slots))];
   }
-  return {id,mask,probability,fromMask,actions,calibrated,rank,advise,selectPlan};
+  function tendencies(policy){
+    const weights={};
+    for(const [key,counts] of Object.entries(policy.counts)){
+      if(!key.startsWith('m:')&&!key.endsWith(':11'))continue;
+      if(!key.startsWith('m:')&&!key.startsWith('f:'))continue;
+      const n=Object.values(counts).reduce((a,b)=>a+b,0);
+      if(n<16)continue;
+      weights[key]=Object.fromEntries(Object.entries(counts).map(([m,k])=>
+        [m,1+.13*Math.tanh(Math.log((k+4)/(n*.18+4)))*n/(n+40)]));
+    }
+    return {weights,bias:policy.targetBias||{}};
+  }
+  function moveWeight(t,name,move,opening){
+    if(!t)return 1;
+    const id=E.key(name);
+    return (opening&&t.weights['f:'+id+':11']?.[move])||t.weights['m:'+id]?.[move]||1;
+  }
+  function landing(hits){
+    // Both foes can attack. Reserve matchups can reverse their order of danger.
+    return hits.length===1?hits[0]:Math.max(...hits)+.45*Math.min(...hits);
+  }
+  return {id,mask,probability,fromMask,actions,calibrated,rank,advise,selectPlan,tendencies,moveWeight,landing};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=createIntel7;

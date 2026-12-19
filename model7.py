@@ -9,7 +9,7 @@ from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
 
-VERSION = "md-7.1"
+VERSION = "md-7.5"
 ROOT = Path(__file__).parent / "snapshot"
 
 
@@ -91,27 +91,36 @@ def switches(rows):
     n = sum(v[0] for v in freq.values())
     k = sum(v[1] for v in freq.values())
     index = {x: 17+i for i, x in enumerate(sorted(x for x, v in freq.items() if v[0] >= 24))}
-    w = [math.log((k+1)/(n-k+1))] + [0.] * (16+len(index))
-    rows = []
+    pairs = [(i,j) for i in [0,1,2,4,5,6,7,8,11,15] for j in [2,3,5,6,8,9,10,11,12,14,15] if i<j]
+    start = 17 + len(index)
+    w = [math.log((k+1)/(n-k+1))] + [0.] * (16+len(index)+len(pairs))
+    # Sparse columns support coordinate updates without a dense matrix or a library dependency.
+    columns = [[] for _ in w]
+    logits = []
     for (who, bits), (count, yes) in sorted(data.items()):
         features = [0] + [i+1 for i in range(16) if bits & (1 << i)]
         if who in index:
             features.append(index[who])
-        rows.append((features, count, yes))
-    # A diagonal upper bound on the Hessian accounts for correlated flags.
-    for _ in range(48):
-        penalty = [0.01] + [3.] * 16 + [6.] * len(index)
-        gradient = [-p*v for p, v in zip(penalty, w)]
-        for features, count, yes in rows:
-            prob = 1/(1+math.exp(-sum(w[f] for f in features)))
-            error = yes-count*prob
-            curvature = count*prob*(1-prob)*len(features)
-            for f in features:
-                gradient[f] += error
-                penalty[f] += curvature
-        w = [v + g/h for v, g, h in zip(w, gradient, penalty)]
+        features.extend(start+j for j,(a,b) in enumerate(pairs) if bits & (1<<a) and bits & (1<<b))
+        idx=len(logits)
+        logits.append(w[0])
+        for f in features:
+            columns[f].append((idx,count,yes))
+    penalty=[.01]+[3.]*16+[6.]*len(index)+[22.]*len(pairs)
+    for _ in range(9):
+        for i,col in enumerate(columns):
+            grad,curv=-penalty[i]*w[i],penalty[i]
+            for idx,count,yes in col:
+                p=1/(1+math.exp(-logits[idx]))
+                grad+=yes-count*p
+                curv+=count*p*(1-p)
+            step=max(-1.,min(1.,grad/curv))
+            w[i]+=step
+            for idx,_,_ in col:
+                logits[idx]+=step
     return dict(decisions=n, actual=k, bias=round(w[0], 7),
                 weights=[round(x, 7) for x in w[1:17]],
+                interactions={f"{a},{b}":round(w[start+j],7) for j,(a,b) in enumerate(pairs)},
                 offsets={m: round(w[i], 7) for m, i in index.items()}, species=dict(freq))
 
 

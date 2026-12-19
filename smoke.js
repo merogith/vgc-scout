@@ -182,6 +182,7 @@
     check($('actionOdds').querySelectorAll('.moveCall').length===2,'two exact move forecasts');
     check($('actionOdds').textContent.includes('→')&&$('actionOdds').textContent.includes('Move'),'target labels');
     check($('replaySample').textContent.includes('replays'),'replay training status');
+    check(decisionModel.targetGames>=10000&&decisionModel.actions.games>=decisionModel.targetGames,'Phase 7.5 target coverage');
     $('showActions').click();
     check($('turnEvents').textContent.includes('Fake Out'),'recorded play');
     check($('turnEvents').textContent.includes('Predicted'),'review actual against forecast');

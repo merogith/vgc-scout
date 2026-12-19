@@ -1,6 +1,6 @@
 'use strict';
 // An original statistical practice model. No simulator runtime or remote service.
-function createMatchups(E,reference,actionModel,intelligence=null){
+function createMatchups(E,reference,actionModel,intelligence=null,tendencies=null){
   const coach=intelligence&&(typeof module==='object'?require('./intel7'):createIntel7)(E);
   const replay=(typeof module==='object'?require('./replays'):createReplays)(reference);
   if(!actionModel&&typeof module==='object')actionModel=require('./snapshot/models65.json').policy.actions;
@@ -61,12 +61,13 @@ function createMatchups(E,reference,actionModel,intelligence=null){
       }
       if(trait==='liquidvoice'&&['hypervoice','round','echoedvoice'].includes(id))type='Water';
       const details=meta(id);
-      moves.push({id,label,type,ally:details?.target==='allAdjacent',recoil:details?.recoil,physical:category==='Physical',power,accuracy:accuracy/100,priority,spread});
+      moves.push({id,label,type,ally:details?.target==='allAdjacent',recoil:details?.recoil,physical:category==='Physical',power,accuracy:accuracy/100,priority,spread,
+        first:coach?.moveWeight(tendencies,name,id,true)??1,usual:coach?.moveWeight(tendencies,name,id,false)??1});
     }
     const ids=moves.map(m=>m.id);
     const stone=E.rules.megas[held];
     const evolved=!mega&&stone&&E.species(stone[0])?.[2]===form[2]?member(m,stone):null;
-    return {name,item,ability,nature,held,trait,evolved,form:form[0],types:form[1],hp:hp+75+sp('hp'),
+    return {name,identity:key(name),item,ability,nature,held,trait,evolved,form:form[0],types:form[1],hp:hp+75+sp('hp'),
       bases:{hp,atk,def,spa,spd,spe},points:Object.fromEntries(['hp','atk','def','spa','spd','spe'].map(k=>[k,sp(k)])),
       atk:stat(atk,'atk',0)*(held==='choiceband'?1.5:1)*(['hugepower','purepower'].includes(trait)?2:1),
       def:stat(def,'def',1),spa:stat(spa,'spa',3)*(held==='choicespecs'?1.5:1),
@@ -384,7 +385,7 @@ function createMatchups(E,reference,actionModel,intelligence=null){
             const incoming=bestReserve(side,active);
             if(incoming)return {mon:m,incoming,reason:'Choice lock on an entry-only move'};
           }
-          if(m.decoy||p.tools.includes('partingshot')||p.tools.includes('wideguard'))continue;
+          if(m.decoy||(!m.taunt&&!m.lock&&(p.tools.includes('partingshot')||p.tools.includes('wideguard'))))continue;
           const risks=[];
           let immediate=false;
           for(const foe of foes){
@@ -403,7 +404,7 @@ function createMatchups(E,reference,actionModel,intelligence=null){
           }
           if(immediate||!risks.length)continue;
           risks.sort((x,y)=>y.risk-x.risk);
-          const danger=risks[0].risk;
+          const danger=risks[0].risk+.30*(risks[1]?.risk||0);
           // A substitution must still have a safe landing and cannot forfeit a certain KO.
           const chance=coach?coach.probability(intelligence.switch,
             {name:p.name,hp:m.hp,bench:true,last:m.last,fresh:m.fresh,
@@ -413,13 +414,13 @@ function createMatchups(E,reference,actionModel,intelligence=null){
           if(danger<Math.max(.35,m.hp*(.8-adjustment)))continue;
           for(const incoming of bench){
             const hits=risks.map(({foe,attack})=>pressure(1-side,foe,incoming,attack,field.length>1)*attack.accuracy);
-            const cost=hits[0]+.45*(hits[1]||0);
+            const cost=coach?coach.landing(hits):Math.max(...hits)+.45*(hits.length>1?Math.min(...hits):0);
             if(cost>=incoming.hp*.58)continue;
             const pivot=incoming.p.trait==='intimidate'&&risks[0].attack.physical?.08:0;
             const gain=Math.min(m.hp,danger)-cost+pivot-.08*Math.max(m.atk,m.spa,0)
               +.23*response(side,incoming,foes)+adjustment;
             if(gain>.34&&(!choice||gain>choice.gain))
-              choice={mon:m,incoming,gain,reason:risks[0].attack.label+' · '+Math.round(100*danger)+'% → '+Math.round(100*hits[0])+'%'};
+              choice={mon:m,incoming,gain,reason:risks[0].attack.label+' · '+Math.round(100*risks[0].risk)+'% → '+Math.round(100*hits[0])+'%'};
           }
         }
         return choice;
@@ -501,6 +502,13 @@ function createMatchups(E,reference,actionModel,intelligence=null){
                 const partner=move.ally&&active[side].find(t=>t!==mon);
                 if(partner)score=Math.max(.02,score-.7*Math.min(partner.hp,pressure(side,mon,partner,move,true)));
                 if(pivots.has(move.id)&&mon.hp<.55&&squads[side].filter(t=>t.hp>0).length>2)score+=.14;
+                if(tendencies){
+                  score*=turn===1?move.first:move.usual;
+                  if(!move.spread&&enemies.length===2){
+                    const id=target.p.identity,b=tendencies.bias;
+                    score*=1+.09*Math.tanh((b[id]||0)+.65*(b[move.id+':'+id]||0));
+                  }
+                }
                 option('attack',priority,score,{target,move});
               }
             }

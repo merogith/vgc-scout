@@ -71,7 +71,7 @@ function studyOpening(own,other){
   }
   $('openingOdds').innerHTML=likelyOpening(own,other)+'<div class="row"><h3>Opponent’s first turn</h3><a href="#replays">Review replays</a></div>'+
     '<div class="studyGrid">'+other.ordered.slice(0,2).map((i,j)=>actionRow(turn,j?'p2b':'p2a',lab.theirs[i][4])).join('')+'</div>'+
-    '<p>For the selected leads. Move and target estimates use '+decisionModel.actions.games.toLocaleString('en-US')+' public M-D replays. Direct switches use '+data.intel7.switch.decisions.toLocaleString('en-US')+' decisions with a reserve.</p>';
+    '<p>For the selected leads. Moves use '+decisionModel.actions.games.toLocaleString('en-US')+' public M-D replays. Target estimates use '+decisionModel.targets.toLocaleString('en-US')+' choices from '+decisionModel.targetGames.toLocaleString('en-US')+' games with two opposing targets. Direct switches use '+data.intel7.switch.decisions.toLocaleString('en-US')+' decisions with a reserve.</p>';
   const buttons=$('preview7').querySelectorAll('button[data-plan]');
   buttons.forEach((button,index)=>{
     button.onclick=()=>{
@@ -151,7 +151,7 @@ function loadRecord(log,source,id){
     (feed.state==='deferred'?' · Last collection deferred':'');
   $('replayMethod').textContent='The model uses '+m.games.toLocaleString('en-US')+' public M-D replays from '+policyData.fromDay+' through '+policyData.through+
     '. Switch rates use '+data.intel7.games.toLocaleString('en-US')+' public M-D battles, including HP, reserves, opposing types and previous actions. Pivots count as moves. Switch means a direct substitution. '+
-    'Move rankings use observed moves and the starting board, assuming a move is made. Target percentages are conditional on that move. A single target is a slot and can change occupant. Automatic spread and self targets follow the move. '+
+    'Move rankings use the starting board and moves revealed so far. The target model learned from '+decisionModel.targets.toLocaleString('en-US')+' choices across '+decisionModel.targetGames.toLocaleString('en-US')+' battles. Target percentages assume the specified move. A slot can change occupant. Automatic spread and self targets follow the move. '+
     'Hidden sets, speed, redirection and player intent can change the result. Unrecognized actions are excluded. Public replays can also appear in training. Local imports stay in this tab.';
   goTurn(0);
 }

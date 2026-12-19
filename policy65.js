@@ -27,7 +27,7 @@ function createPolicy65(E,ref,info){
       const species=E.species(s),stats=ref.stats[species?.[0]];
       const danger=Math.max(0,...(species?.[1]||[]).map(t=>E.mult(t,c.mon)??1));
       const bulk=stats?((stats[0]+75)*(stats[category==='Physical'?2:4]+20)):17500;
-      return [1-hp,+(effect>1),+(effect===0),+(effect<1),+guard,+(danger>1),Math.min(3,17500/bulk),+(hp<=.3)];
+      return [1-hp,+(effect>1),+(effect===0),+(effect<1),+!!guard,+(danger>1),Math.min(3,17500/bulk),+(hp<=.3)];
     }
     const a=values(c.left,c.hpL,c.guardL),b=values(c.right,c.hpR,c.guardR);
     return a.map((v,i)=>Math.round((v-b[i])*1000)/1000);
@@ -52,7 +52,9 @@ function createPolicy65(E,ref,info){
     const tag=mode(id);
     if(tag!=='one')return {target:tag,targetProb:1};
     if(!c.left||!c.right)return {target:c.left?'a':c.right?'b':'unknown',targetProb:1};
-    const z=features(c,id).reduce((s,v,i)=>s+v*(model.weights[i]||0),0);
+    const b=model.targetBias||{};
+    const prior=foe=>.85*(b[foe]||0)+.65*(b[id+':'+foe]||0);
+    const z=features(c,id).reduce((s,v,i)=>s+v*(model.weights[i]||0),0)+prior(c.left)-prior(c.right);
     return {target:z>=0?'a':'b',targetProb:1/(1+Math.exp(-Math.abs(z)))};
   }
   function predict(model,c,set){

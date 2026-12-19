@@ -24,7 +24,8 @@ import base64
 from hashlib import sha256
 
 dbutils.widgets.dropdown("save_delta", "yes", ["yes", "no"])
-snapshot = json.loads((Path.cwd() / "snapshot" / "events.json").read_bytes())
+events_bytes = (Path.cwd() / "snapshot" / "events.json").read_bytes()
+snapshot = json.loads(events_bytes)
 rows = event_rows(snapshot)
 print("Limitless checked", snapshot.get("checkedAt", snapshot["capturedAt"]))
 incoming = spark.createDataFrame(rows, schema=SCHEMA)
@@ -261,7 +262,12 @@ if dbutils.widgets.get("save_delta") == "yes":
                     ON s.digest=t.digest AND s.payload=t.payload AND s.games=t.games
                     AND s.decisions=t.decisions AND s.target_examples=t.target_examples""").first()["n"]!=1:
         raise ValueError("Phase 6.5 Delta verification failed")
+    if learned["policy"]["targetGames"]<10000:
+        raise ValueError("Phase 7.5 requires at least 10,000 games with two opposing targets")
+    result["release75"]=dict(version=1,events_sha256=sha256(events_bytes.replace(b"\r\n",b"\n")).hexdigest(),
+        seed_sha256=sha256((Path.cwd()/"snapshot"/"replaySeed75.gz").read_bytes()).hexdigest())
     result["replay65"]=dict(games=len(games65),decisions=decisions,targets=learned["policy"]["targets"],
+        target_games=learned["policy"]["targetGames"],
         digest=version65,payload=base64.b64encode(gzip.compress(packed.encode())).decode("ascii"))
     battle=train7(snapshot)
     body=encode7(battle)

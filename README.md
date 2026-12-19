@@ -4,6 +4,23 @@
 
 Compare Pokémon Champions VGC tournament rosters and build a six-Pokémon practice team. The page trains a small statistical model in your browser. It works offline after download, without a sign-in or API key. See [the original tool comparison and build plan](RESEARCH.md).
 
+## Phase 7.5 · Move and target training
+
+Open [Replay analysis](https://merogith.github.io/vgc-scout/#replays) to see the training window. The move model ranks actions assuming the Pokémon stays in. The target model ranks opposing slots conditional on the specified move. It learns how often players target particular opponents after allowing for HP, typing, guarding and the attacker’s move. A correctly predicted target with a known move is an easier task than getting both right. Forced and spread targets do not count as two-foe choices.
+
+The expanded training seed reuses verified public doubles and BO3 games. The release rejects fewer than 10,000 distinct games with real two-foe choices. Run `node pack75.cjs PAGES snapshot/replaySeed75.gz` on locally cached gzip pages containing public games to rebuild it. IDs and gameplay signatures must match the validated preview cohort. Nicknames, links, players and battle chat stay out of the seed. Daily games are deduplicated and merged separately.
+
+Simulations use a small preference for attacks and targets observed in comparable positions. The engine considers both incoming attacks on a reserve even if their order of danger reverses. Switching estimates learn interactions between earlier actions, turn, HP, entry and type pressure. No model sees the next move or a hidden reserve label at prediction time.
+
+### Daily updates and safeguards
+
+1. The scheduled GitHub workflow refreshes tournament and replay data. It runs tests before and after the refresh and can train locally when an exact Databricks export is unavailable.
+2. The scheduled Databricks job reads the current public revision, retrains and verifies its Delta tables, then returns compressed aggregate models and input checksums.
+3. The publishing step runs on the signed-in desktop with the Databricks SDK and GitHub CLI. It needs an online computer, a valid Databricks profile named `vgc-scout` and a clean production checkout. Run `python promote75.py --publish` to process the latest finished training job. The optional `--run` argument selects a particular parent run. No personal token is stored in this repository.
+4. The publisher checks the job, task, branch, revision ancestry and exact input files. It independently fits the models before committing only the two matching exports. The existing deployment workflow tests the app twice, with a data refresh in between. Run `python promote75.py --verify` to reproduce a signed-off fit on its training snapshot. If the desktop is offline or authorization expires, the daily GitHub build remains available. Check the source label and through-date before using forecasts.
+
+For the frozen comparison, run `python evaluate75.py BASE_DIR MODEL_DIR` with the Phase 7 checkout at `0863bc0` and an empty output directory. Provide `cutoff.json` with the excluded event IDs under `ids` in that directory. Run `node evaluate75.cjs BASE_DIR MODEL_DIR EVENTS OUTPUT` with eligible event sheets and pairings. Previous and new simulation models use the same release cutoff, accepted sheets, seed and 50 trials per pairing.
+
 ## Phase 7 · Battle intelligence
 
 Open [Matchups](https://merogith.github.io/vgc-scout/#matchups) with two teams. **Likely opponent picks** ranks all 15 pairs and all 15 groups of four separately. Try any of the top three in either list. Selecting a pair loads the highest-ranked compatible four and selecting a four loads its highest-ranked compatible lead. This changes the opponent’s plan without editing either roster. The default tactical plan also considers damage, speed and reserve safety.
@@ -17,7 +34,7 @@ Trial counts describe practice outcomes. The **experimental estimate** blends th
 ### Training and reproducibility
 
 * The public [Showdown API](https://github.com/smogon/pokemon-showdown-client/blob/master/WEB-API.md) provides replay previews and turns. The trainer uses anonymous features in `snapshot/replaySeed7.gz` plus eligible daily rows. It rejects malformed records and fewer than 10,000 distinct games. IDs and gameplay signatures are independently deduplicated. The website contains aggregate parameters only. User-pasted logs are processed locally.
-* Databricks fits the preview, switch and calibration models and verifies the stored payload in `vgc_scout.battle_models_v1`. The build verifies the model checksum and matches its training digest. If daily inputs change, GitHub uses the same trainer and labels the result **Daily refresh**. Automatic promotion of a newer Databricks export remains separate. Every build runs the test suite before and after the refresh.
+* Databricks fits the preview, switch and calibration models and verifies the stored payload in `vgc_scout.battle_models_v1`. The build verifies the model checksum and matches its training digest. If daily inputs change, GitHub uses the same trainer and labels the result **Daily refresh**. Phase 7.5 adds automatic promotion after training. Every build runs the test suite before and after the refresh.
 * To reproduce the release evaluation, use the December 18 baseline source at `119ad31`, its offline HTML and the frozen registration snapshot for the new events. Run `python evaluate7.py actions.json --actions` and `python evaluate7.py evaluation.json`. Use `node evaluate7.cjs BASELINE_DIR BASELINE_HTML evaluation.json actions.json NEW_EVENTS results.json`. Append `regression` for the two historical audit events or `replay` for the replay-only check. Recreate calibration with `node calibrate7.cjs BASELINE_DIR BASELINE_HTML calibration.json actions.json`.
 * The evaluation fits through December 15 by UTC upload time, excludes identical opposing roster pairs crossing the split and reports both sides. A player or individual team may still recur. Tournament tests use 50 paired trials per set, seed 182, valid sheets and a forecast trained strictly before each event day. Tied forecasts earn half credit. Smaller Brier scores mean more accurate probabilities. Tournament registrations cannot verify the selected four or moves. See the [roadmap](ROADMAP.md) for priorities and remaining risks.
 

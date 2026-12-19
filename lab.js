@@ -1,7 +1,8 @@
 const reference6=__SCOUT_REFERENCE__;
 const Replay=createReplays(reference6);
 const intel=createIntel7(E);
-const M=createMatchups(E,reference6,data.policy65.policy.actions,data.intel7);
+const tendencies=intel.tendencies(data.policy65.policy);
+const M=createMatchups(E,reference6,data.policy65.policy.actions,data.intel7,tendencies);
 const lab={mine:null,theirs:null,report:null,presets:[],signature:'',editing:'',epoch:0,round:0};
 const rosterKey=sets=>sets.map(m=>m[0]).sort().join('|');
 function showSets(id,sets){
@@ -215,7 +216,7 @@ function startTask(job,progress){
     };
     try{
       worker=idleWorker;idleWorker=null;
-      const init=worker?{}:{reference:reference6,actions:decisionModel.actions,intelligence:data.intel7};
+      const init=worker?{}:{reference:reference6,actions:decisionModel.actions,intelligence:data.intel7,tendencies};
       if(!worker){
         const code=$('data').previousElementSibling.textContent;
         const src=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
